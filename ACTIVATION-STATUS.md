@@ -1,5 +1,11 @@
 # حالة التفعيل — 10 نوفمبر 2026
 
+> **تحديث 5 ديسمبر 2026:** المشروع `bmiyixmiuminepmnmyjr` لم يعد موجودًا في حساب
+> Supabase (عنوانه لا يُحَل). أُعيد ربط التطبيق بالمشروع `wyltsyykfidipnbcdsfx`
+> («rabiti»، eu-west-1). على هذا المشروع: تشغيل `v2.sql` ثم `v4-links.sql`، وضبط
+> Site URL وRedirect URLs، وإعادة نشر دالتي YouCan Pay إن لزم. ما يلي أدناه
+> يصف المشروع السابق.
+
 ## الحالة: الخادم جاهز ومُختبر
 
 - مشروع Supabase: `bmiyixmiuminepmnmyjr` (منطقة الاتحاد الأوروبي).
