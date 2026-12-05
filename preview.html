@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#22307a">
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="icon-192.png" type="image/png">
+  <title>معاينة — رابطي</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="linkpage.css">
+  <style>
+    .demo-bar { position: fixed; z-index: 30; left: 50%; bottom: 14px; translate: -50% 0; width: min(560px, calc(100% - 20px)); display: grid; gap: 6px; padding: 9px; border-radius: 20px; background: rgba(20, 24, 40, .82); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); box-shadow: 0 16px 40px rgba(0,0,0,.35); font-family: system-ui, sans-serif; }
+    .demo-row { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; justify-content: safe center; }
+    .demo-row::-webkit-scrollbar { display: none; }
+    .demo-row [data-p] { flex: none; width: 28px; height: 28px; border-radius: 50%; border: 2px solid rgba(255,255,255,.25); cursor: pointer; }
+    .demo-row [data-p].on { border-color: #fff; box-shadow: 0 0 0 2px rgba(255,255,255,.35); }
+    .demo-lay button { flex: none; border: 0; border-radius: 99px; padding: 5px 11px; background: rgba(255,255,255,.1); color: #e8eaf6; font: 600 12px system-ui, sans-serif; cursor: pointer; }
+    .demo-lay button.on { background: #fff; color: #141824; }
+    body:has(.demo-bar) .lp-main { padding-bottom: 130px; }
+  </style>
+</head>
+<body>
+  <div id="lp-root"></div>
+  <script type="module">
+    import { mountLinkPage } from './linkpage.js';
+    import { demoPayload } from './templates.js';
+    const root = document.getElementById('lp-root');
+    const params = new URLSearchParams(location.search);
+    const demo = params.get('demo') === '1';
+    let first = true;
+    let picked = '';
+    const mark = (id, scroll) => {
+      root.querySelectorAll('.lp-picked').forEach((el) => el.classList.remove('lp-picked'));
+      if (!id) return;
+      const el = root.querySelector(`[data-block="${CSS.escape(id)}"]`) || (id === 'profile' ? root.querySelector('.lp-head') : null);
+      if (!el) return;
+      el.classList.add('lp-picked');
+      if (scroll) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    };
+    function render(data) {
+      const y = window.scrollY;
+      mountLinkPage(root, data, {
+        mode: demo ? 'public' : 'preview',
+        static: !first,
+        url: data.__url || location.href,
+        onPick: demo ? null : (id) => parent.postMessage({ type: 'rabiti:pick', id }, location.origin)
+      });
+      first = false;
+      window.scrollTo(0, y);
+      mark(picked, false);
+    }
+    window.addEventListener('message', (e) => {
+      if (e.origin !== location.origin) return;
+      const d = e.data || {};
+      if (d.type === 'rabiti:render' && d.draft) render(d.draft);
+      if (d.type === 'rabiti:focus') { picked = d.id || ''; mark(picked, true); }
+    });
+    if (demo) {
+      const data = demoPayload();
+      render(data);
+      /* demo only: a small switcher to try every preset and layout */
+      const { PRESETS, LAYOUTS, applyPreset } = await import('./linkpage.js');
+      const bar = document.createElement('div');
+      bar.className = 'demo-bar';
+      bar.innerHTML = `<div class="demo-row">${PRESETS.map((p) => `<button type="button" data-p="${p.id}" title="${p.name}" style="background:linear-gradient(135deg,${p.lp.bg},${p.lp.bg2} 55%,${p.lp.accent})"></button>`).join('')}</div><div class="demo-row demo-lay">${LAYOUTS.map(([v, t]) => `<button type="button" data-l="${v}">${t}</button>`).join('')}</div>`;
+      document.body.appendChild(bar);
+      const mark = () => {
+        bar.querySelectorAll('[data-p]').forEach((b) => b.classList.toggle('on', b.dataset.p === data.design.lp.preset));
+        bar.querySelectorAll('[data-l]').forEach((b) => b.classList.toggle('on', b.dataset.l === data.design.lp.layout));
+      };
+      bar.addEventListener('click', (e) => {
+        const b = e.target.closest('button'); if (!b) return;
+        if (b.dataset.p) data.design.lp = applyPreset(data.design.lp, b.dataset.p);
+        if (b.dataset.l) data.design.lp = { ...data.design.lp, layout: b.dataset.l };
+        render(data); mark();
+      });
+      mark();
+    } else parent.postMessage({ type: 'rabiti:ready' }, location.origin);
+  </script>
+</body>
+</html>

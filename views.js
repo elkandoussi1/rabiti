@@ -6,19 +6,23 @@ import {
 } from './ui.js';
 import * as api from './api.js';
 import { DESIGN_THEMES } from './api.js';
+import * as studio from './studio.js';
+import { PRESETS, glyphSvg } from './linkpage.js';
 
 export const VIEW_META = {
-  overview: { title: 'نظرة عامة', sub: 'ملخص أداء متجرك اليوم' },
-  store: { title: 'المتجر والنشر', sub: 'رابطك العام وحالة النشر' },
-  links: { title: 'الروابط', sub: 'كل روابطك في مكان واحد' },
+  overview: { title: 'نظرة عامة', sub: 'صفحتك ومتجرك في لمحة' },
+  editor: { title: 'المحرر', sub: 'روابطك وعناصر صفحتك' },
+  appearance: { title: 'المظهر', sub: 'القوالب والألوان والخطوط والحركة' },
+  audience: { title: 'الجمهور', sub: 'المشتركون والرسائل' },
+  store: { title: 'النشر والمشاركة', sub: 'رابطك العام ورمز QR' },
   products: { title: 'المنتجات', sub: 'منتجات رقمية، روابط وملفات' },
   orders: { title: 'الطلبات', sub: 'تابع المبيعات وسلّم المنتجات' },
   customers: { title: 'العملاء', sub: 'قائمة زبائنك وقيمة مشترياتهم' },
   discounts: { title: 'أكواد الخصم', sub: 'حملات وعروض لمتجرك' },
   payments: { title: 'المدفوعات', sub: 'YouCan Pay والطرق اليدوية' },
-  design: { title: 'التصميم', sub: 'هوية متجرك وشكله العام' },
-  analytics: { title: 'التحليلات', sub: 'الزيارات والتحويل والمبيعات' },
-  settings: { title: 'الإعدادات', sub: 'بيانات المتجر والحساب' }
+  design: { title: 'شكل المتجر', sub: 'عرض المنتجات في صفحة المتجر' },
+  analytics: { title: 'التحليلات', sub: 'الزيارات والنقرات والمبيعات' },
+  settings: { title: 'الإعدادات', sub: 'بيانات الصفحة والحساب' }
 };
 
 const cur = (d) => d.shop.currency || 'MAD';
@@ -53,41 +57,55 @@ const checklist = (d, published) => {
 };
 
 /* ============================== overview ============================== */
+const pageChecklist = (d, published) => {
+  const blocks = d.design.blocks || [];
+  const items = [
+    { ok: !!(d.profile.name && d.profile.avatar), t: 'الاسم والصورة', s: 'هوية واضحة تبني الثقة.', act: 'editor' },
+    { ok: blocks.filter((x) => x.type === 'link' && x.on).length >= 3, t: 'ثلاثة روابط على الأقل', s: 'قناتك، موقعك، واتساب…', act: 'editor' },
+    { ok: (d.design.socials || []).some((x) => x.on && x.u), t: 'أيقونات التواصل', s: 'حساباتك تحت النبذة.', act: 'editor' },
+    { ok: d.design.lp?.preset !== 'majorelle' || !!d.design.lp?.cover, t: 'اختر مظهرك', s: 'قالب وخط وألوان تشبهك.', act: 'appearance' },
+    { ok: published, t: 'انشر الصفحة', s: 'ثم ضع الرابط في البايو.', act: 'store' }
+  ];
+  const done = items.filter((i) => i.ok).length;
+  return `<div class="card"><div class="card-head"><div><h3>جهّز صفحتك</h3><p>${done} من ${items.length} خطوات</p></div><span class="chip ${done === items.length ? 'green' : 'amber'}">${Math.round((done / items.length) * 100)}%</span></div><div class="card-body"><div class="checklist">${items.map((i) => `<button class="check" data-act="go" data-view="${i.act}" style="text-align:start;background:none;cursor:pointer"><span class="${i.ok ? 'ok' : 'no'}">${icon(i.ok ? 'check' : 'arrow-left', 'sm')}</span><span style="flex:1"><b>${i.t}</b><span>${i.s}</span></span>${i.ok ? '' : icon('chevron-left', 'sm')}</button>`).join('')}</div></div></div>`;
+};
 export async function overview(ctx) {
   const d = ctx.draft;
   const s = ctx.stats || await api.stats().catch(() => ({}));
-  const name = d.profile.name || 'متجرك';
+  const name = d.profile.name || 'صديقي';
   const hour = new Date().getHours();
   const greet = hour < 12 ? 'صباح الخير' : hour < 18 ? 'مساء الخير' : 'مساء النور';
+  const hasShop = (d.products || []).length > 0;
   let recent = [];
-  try { recent = (await api.listOrders({ limit: 5 })).rows; } catch { /* empty */ }
-  const daily = (s.daily || []).map((x) => ({ label: x.day.slice(5), value: Number(x.revenue_minor || 0) }));
-  const conv = s.visitors_30d ? Math.round(((s.orders_30d || 0) / s.visitors_30d) * 1000) / 10 : 0;
+  if (hasShop) { try { recent = (await api.listOrders({ limit: 5 })).rows; } catch { /* empty */ } }
+  const linkCard = await studio.linkAnalyticsCard({ compact: true });
+  const blocks = d.design.blocks || [];
+  const preset = PRESETS.find((p) => p.id === d.design.lp?.preset);
   return `
-  <div class="hero">
-    <div><div class="row" style="gap:8px;margin-bottom:10px"><span class="chip" style="background:rgba(255,255,255,.1);color:#5eead4">${ctx.published ? '● منشور' : '● مسودة'}</span><span class="tiny" style="color:#94a3b8">${esc(new Intl.DateTimeFormat('ar-MA', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date()))}</span></div>
-      <h2>${greet}، ${esc(name)} 👋</h2>
-      <p>${ctx.published ? 'متجرك متاح لزبائنك. تابع الطلبات الجديدة وحدّث منتجاتك.' : 'متجرك جاهز كمسودة. أضف منتجاتك ثم انشره ليصل إلى زبائنك.'}</p>
-      <div class="actions"><button class="btn primary" data-act="publish">${icon('rocket', 'sm')} ${ctx.published ? 'نشر التعديلات' : 'نشر المتجر'}</button><button class="btn ghost" data-act="preview">${icon('eye', 'sm')} معاينة</button><button class="btn ghost" data-act="copy-store">${icon('copy', 'sm')} نسخ الرابط</button></div></div>
-    <div class="hero-art">${icon('rocket')}</div>
+  <div class="hero st-hero">
+    <div><div class="row" style="gap:8px;margin-bottom:10px"><span class="chip st-hero-chip">${ctx.published ? '● منشورة' : '● مسودة'}</span><span class="tiny" style="color:#aab1ff">${esc(new Intl.DateTimeFormat('ar-MA', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date()))}</span></div>
+      <h2>${greet}، ${esc(name)}</h2>
+      <p>${ctx.published ? 'صفحتك متاحة للجميع. أي تعديل يبقى مسودة حتى تنشره.' : 'صفحتك جاهزة كمسودة. أضف روابطك واختر مظهرك ثم انشرها.'}</p>
+      <div class="st-hero-url"><span dir="ltr">${esc(ctx.storeUrl().replace(/^https?:\/\//, ''))}</span><button class="btn sm ghost" data-act="copy-store" aria-label="نسخ الرابط">${icon('copy', 'sm')}</button></div>
+      <div class="actions"><button class="btn primary" data-act="publish">${icon('rocket', 'sm')} ${ctx.published ? 'نشر التعديلات' : 'نشر الصفحة'}</button><a class="btn ghost" href="#/editor">${icon('edit', 'sm')} تعديل</a><button class="btn ghost" data-act="st-qr">${icon('qr', 'sm')} QR</button></div></div>
+    <div class="st-hero-stats"><div><b>${blocks.filter((x) => x.on).length}</b><span>عنصرًا ظاهرًا</span></div><div><b>${(d.design.socials || []).filter((x) => x.on && x.u).length}</b><span>منصات</span></div><div><b>${esc(preset?.name || 'مخصص')}</b><span>القالب</span></div></div>
   </div>
-  <div class="grid c4" style="margin-top:18px">
-    <div class="card stat"><div class="ico teal">${icon('coins')}</div><div class="label">إيرادات 30 يومًا</div><div class="value">${money(s.revenue_30d_minor || 0, cur(d))}</div><div class="foot">${pctTrend(s.revenue_30d_minor || 0, s.revenue_prev_30d_minor || 0)} <span>مقارنة بالفترة السابقة</span></div></div>
-    <div class="card stat"><div class="ico violet">${icon('receipt')}</div><div class="label">طلبات 30 يومًا</div><div class="value">${s.orders_30d || 0}</div><div class="foot">${pctTrend(s.orders_30d || 0, s.orders_prev_30d || 0)} <span>${s.orders_pending || 0} بانتظار الدفع</span></div></div>
-    <div class="card stat"><div class="ico amber">${icon('eye')}</div><div class="label">زيارات 30 يومًا</div><div class="value">${s.views_30d || 0}</div><div class="foot">${pctTrend(s.views_30d || 0, s.views_prev_30d || 0)} <span>${s.visitors_30d || 0} زائرًا</span></div></div>
-    <div class="card stat"><div class="ico blue">${icon('trending')}</div><div class="label">معدل التحويل</div><div class="value">${conv}%</div><div class="foot"><span>${s.checkout_starts_30d || 0} بدء دفع</span></div></div>
+  <div class="st-quick-actions">
+    <button data-act="st-library"><span>${glyphSvg('plus')}</span><b>أضف عنصرًا</b><small>رابط، فيديو، اشتراك…</small></button>
+    <a href="#/appearance"><span>${glyphSvg('palette')}</span><b>غيّر المظهر</b><small>${PRESETS.length} قالبًا جاهزًا</small></a>
+    <button data-act="st-qr"><span>${glyphSvg('qr-code')}</span><b>رمز QR</b><small>للطباعة والمشاركة</small></button>
+    <a href="#/audience"><span>${glyphSvg('mail')}</span><b>الجمهور</b><small>المشتركون والرسائل</small></a>
   </div>
   <div class="grid split" style="--split:1.55fr 1fr;margin-top:18px">
-    <div class="card"><div class="card-head"><div><h3>الإيرادات</h3><p>آخر 30 يومًا</p></div><span class="chip teal">${money(s.revenue_30d_minor || 0, cur(d))}</span></div><div class="card-body">${lineChart(daily, { money: true, currency: cur(d) })}<div class="chart-legend"><span><i style="background:#0d9488"></i>الإيرادات اليومية</span></div></div></div>
-    ${checklist(d, ctx.published)}
+    <div>${linkCard}</div>
+    ${pageChecklist(d, ctx.published)}
   </div>
-  <div class="grid c2" style="margin-top:18px">
+  ${hasShop ? `<div class="grid c2" style="margin-top:18px">
     <div class="card"><div class="card-head"><div><h3>أحدث الطلبات</h3><p>آخر 5 طلبات</p></div><a class="btn sm" href="#/orders">الكل ${icon('arrow-left', 'sm')}</a></div>
-      ${recent.length ? `<div class="table-wrap"><table class="tbl"><thead><tr><th>الطلب</th><th>الزبون</th><th>المبلغ</th><th>الحالة</th></tr></thead><tbody>${recent.map((o) => `<tr data-act="order-open" data-id="${attr(o.id)}" style="cursor:pointer"><td><span class="order-link">${esc(o.order_no)}</span><div class="tiny muted">${esc(timeAgo(o.created_at))}</div></td><td><div class="cell-main"><b>${esc(o.buyer_name)}</b><span>${esc(o.buyer_email)}</span></div></td><td class="money">${money(o.total_minor, o.currency)}</td><td>${statusChip(o.status)}</td></tr>`).join('')}</tbody></table></div>` : emptyState({ icon: 'receipt', title: 'لا طلبات بعد', text: 'عندما يشتري أحد منتجاتك سيظهر الطلب هنا.', action: `<a class="btn primary" href="#/products">${icon('box', 'sm')} أضف منتجًا</a>` })}
+      ${recent.length ? `<div class="table-wrap"><table class="tbl"><thead><tr><th>الطلب</th><th>الزبون</th><th>المبلغ</th><th>الحالة</th></tr></thead><tbody>${recent.map((o) => `<tr data-act="order-open" data-id="${attr(o.id)}" style="cursor:pointer"><td><span class="order-link">${esc(o.order_no)}</span><div class="tiny muted">${esc(timeAgo(o.created_at))}</div></td><td><div class="cell-main"><b>${esc(o.buyer_name)}</b><span>${esc(o.buyer_email)}</span></div></td><td class="money">${money(o.total_minor, o.currency)}</td><td>${statusChip(o.status)}</td></tr>`).join('')}</tbody></table></div>` : emptyState({ icon: 'receipt', title: 'لا طلبات بعد', text: 'عندما يشتري أحد منتجاتك سيظهر الطلب هنا.' })}
     </div>
-    <div class="card"><div class="card-head"><div><h3>الأكثر مبيعًا</h3><p>آخر 30 يومًا</p></div><a class="btn sm" href="#/analytics">التحليلات ${icon('arrow-left', 'sm')}</a></div><div class="card-body">${(s.top_products || []).length ? `<div class="bars">${s.top_products.map((p) => `<div class="bar-row"><span class="truncate" title="${attr(p.title)}">${esc(p.title || p.id)}</span><span class="bar-track"><span class="bar-fill" style="width:${pct(p.revenue_minor, Math.max(1, s.top_products[0].revenue_minor))}%"></span></span><b>${money(p.revenue_minor, cur(d))}</b></div>`).join('')}</div>` : emptyState({ icon: 'chart', title: 'لا مبيعات بعد', text: 'ستظهر هنا المنتجات الأكثر مبيعًا.' })}</div></div>
-  </div>
-  <div class="card pad" style="margin-top:18px;display:flex;align-items:center;gap:16px;flex-wrap:wrap"><div class="ic-tile" style="width:42px;height:42px;border-radius:12px;background:var(--accent-soft);color:var(--accent-ink);display:grid;place-items:center">${icon('link')}</div><div style="flex:1;min-width:200px"><b style="font-size:13px">رابط متجرك</b><div class="mono tiny muted" style="direction:ltr;text-align:start">${esc(ctx.storeUrl())}</div></div><button class="btn sm" data-act="copy-store">${icon('copy', 'sm')} نسخ</button><a class="btn sm" href="${attr(ctx.storeUrl())}" target="_blank" rel="noopener">${icon('external', 'sm')} فتح</a></div>`;
+    <div class="card"><div class="card-head"><div><h3>المتجر</h3><p>آخر 30 يومًا</p></div><a class="btn sm" href="#/analytics">التحليلات ${icon('arrow-left', 'sm')}</a></div><div class="card-body"><div class="grid c2" style="gap:12px"><div class="card stat flat"><div class="label">الإيرادات</div><div class="value">${money(s.revenue_30d_minor || 0, cur(d))}</div><div class="foot">${pctTrend(s.revenue_30d_minor || 0, s.revenue_prev_30d_minor || 0)}</div></div><div class="card stat flat"><div class="label">الطلبات</div><div class="value">${s.orders_30d || 0}</div><div class="foot"><span>${s.orders_pending || 0} بانتظار الدفع</span></div></div></div></div></div>
+  </div>` : `<div class="callout" style="margin-top:18px">${icon('bag')}<div><b>تبيع منتجات رقمية؟</b><span>أضف منتجًا من <a href="#/products">المنتجات</a> ثم عنصر «منتجات المتجر» في صفحتك. الدفع والتسليم جاهزان.</span></div></div>`}`;
 }
 
 /* ============================== store / publish ============================== */
@@ -96,35 +114,17 @@ export async function store(ctx) {
   const url = ctx.storeUrl();
   const previewUrl = new URL('public.html', location.href);
   previewUrl.searchParams.set('store', ctx.store.slug); previewUrl.searchParams.set('preview', '1');
-  const checks = [
-    { ok: !!d.profile.name, t: 'اسم المتجر', s: 'يظهر في أعلى الصفحة وفي محركات البحث.', go: 'settings' },
-    { ok: (d.products || []).some((p) => p.on), t: 'منتج واحد على الأقل', s: 'أضف منتجًا أو رابطًا مجانيًا.', go: 'products' },
-    { ok: (d.pay || []).some((m) => m.on) || d.checkout?.youcanpay?.enabled, t: 'طريقة دفع مفعّلة', s: 'ضرورية لبيع المنتجات المدفوعة.', go: 'payments' },
-    { ok: !!d.profile.bio, t: 'نبذة تعريفية', s: 'أخبر الزائر من أنت وماذا تقدم.', go: 'design' },
-    { ok: !!d.profile.avatar, t: 'صورة شخصية', s: 'تبني الثقة وتجعل الصفحة أجمل.', go: 'design' }
-  ];
-  const done = checks.filter((c) => c.ok).length;
-  return `<div class="page-head"><div><h2>${ctx.published ? 'متجرك منشور' : 'متجرك كمسودة'}</h2><p>${ctx.published ? 'أي تعديل تحفظه يبقى مسودة حتى تضغط «نشر التعديلات».' : 'انشر متجرك عندما تكون جاهزًا، ويمكنك إيقاف النشر في أي وقت.'}</p></div><div class="actions"><button class="btn" data-act="preview">${icon('eye', 'sm')} معاينة</button>${ctx.published ? `<button class="btn" data-act="unpublish">${icon('ban', 'sm')} إيقاف النشر</button>` : ''}<button class="btn primary" data-act="publish">${icon('rocket', 'sm')} ${ctx.published ? 'نشر التعديلات' : 'نشر المتجر'}</button></div></div>
+  return `<div class="page-head"><div><h2>${ctx.published ? 'صفحتك منشورة' : 'صفحتك مسودة'}</h2><p>${ctx.published ? 'أي تعديل تحفظه يبقى مسودة حتى تضغط «نشر التعديلات».' : 'انشر صفحتك عندما تكون جاهزًا، ويمكنك إيقاف النشر في أي وقت.'}</p></div><div class="actions">${ctx.published ? `<button class="btn" data-act="unpublish">${icon('ban', 'sm')} إيقاف النشر</button>` : ''}<button class="btn primary" data-act="publish">${icon('rocket', 'sm')} ${ctx.published ? 'نشر التعديلات' : 'نشر الصفحة'}</button></div></div>
   <div class="grid split" style="--split:1.5fr 1fr">
     <div class="stack">
-      <div class="card"><div class="card-head"><div><h3>الرابط العام</h3><p>شارك هذا الرابط مع زبائنك</p></div><span class="chip ${ctx.published ? 'green' : 'amber'}"><span class="dot"></span>${ctx.published ? 'منشور' : 'غير منشور'}</span></div><div class="card-body"><div class="share-link"><input value="${attr(url)}" readonly id="store-url"><button class="btn primary sm" data-act="copy-store">${icon('copy', 'sm')} نسخ</button></div><div class="row wrap" style="margin-top:12px"><a class="btn sm" href="${attr(url)}" target="_blank" rel="noopener">${icon('external', 'sm')} فتح المتجر</a><a class="btn sm" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent('تفضل بزيارة متجري: ' + url)}">${icon('whatsapp', 'sm')} واتساب</a><a class="btn sm" target="_blank" rel="noopener" href="https://t.me/share/url?url=${encodeURIComponent(url)}">${icon('telegram', 'sm')} تيليجرام</a><button class="btn sm" data-act="share-native">${icon('share', 'sm')} مشاركة</button></div>${ctx.publishedAt ? `<p class="tiny muted" style="margin:12px 0 0">آخر نشر: ${esc(fmtDateTime(ctx.publishedAt))}</p>` : ''}</div></div>
-      <div class="card"><div class="card-head"><div><h3>معاينة مباشرة</h3><p>تظهر المسودة الحالية بعد الحفظ التلقائي</p></div><button class="btn sm" data-act="refresh-preview">${icon('refresh', 'sm')} تحديث</button></div><div class="card-body"><iframe class="preview-frame" id="store-preview" src="${attr(previewUrl.href)}" title="معاينة المتجر" loading="lazy"></iframe></div></div>
+      <div class="card"><div class="card-head"><div><h3>الرابط العام</h3><p>ضعه في بايو إنستغرام وتيك توك ويوتيوب</p></div><span class="chip ${ctx.published ? 'green' : 'amber'}"><span class="dot"></span>${ctx.published ? 'منشور' : 'غير منشور'}</span></div><div class="card-body"><div class="share-link"><input value="${attr(url)}" readonly id="store-url"><button class="btn primary sm" data-act="copy-store">${icon('copy', 'sm')} نسخ</button></div><div class="row wrap" style="margin-top:12px"><a class="btn sm" href="${attr(url)}" target="_blank" rel="noopener">${icon('external', 'sm')} فتح الصفحة</a><button class="btn sm" data-act="share-native">${icon('share', 'sm')} مشاركة</button><button class="btn sm" data-act="preview">${icon('eye', 'sm')} معاينة المسودة كما ستُنشر</button></div>${ctx.publishedAt ? `<p class="tiny muted" style="margin:12px 0 0">آخر نشر: ${esc(fmtDateTime(ctx.publishedAt))}</p>` : ''}</div></div>
+      ${studio.shareCard()}
     </div>
     <div class="stack">
-      <div class="card"><div class="card-head"><div><h3>قبل النشر</h3><p>${done} من ${checks.length} جاهز</p></div><span class="chip ${done === checks.length ? 'green' : 'amber'}">${Math.round((done / checks.length) * 100)}%</span></div><div class="card-body"><div class="checklist">${checks.map((c) => `<button class="check" data-act="go" data-view="${c.go}" style="text-align:start;background:none"><span class="${c.ok ? 'ok' : 'no'}">${icon(c.ok ? 'check' : 'arrow-left', 'sm')}</span><span style="flex:1"><b>${c.t}</b><span>${c.s}</span></span></button>`).join('')}</div></div></div>
-      <div class="card pad"><h3 style="margin:0 0 9px;font-size:14px">نصائح للمشاركة</h3><div class="stack" style="gap:10px"><div class="row" style="align-items:flex-start"><span class="chip teal">1</span><p class="small muted" style="margin:0">ضع الرابط في بايو إنستغرام وتيك توك.</p></div><div class="row" style="align-items:flex-start"><span class="chip teal">2</span><p class="small muted" style="margin:0">شاركه في مجموعات واتساب مع صورة المنتج.</p></div><div class="row" style="align-items:flex-start"><span class="chip teal">3</span><p class="small muted" style="margin:0">أضف كود خصم لأول 10 طلبات لتحفيز البيع.</p></div></div></div>
-      <div class="card pad"><div class="row between"><div><b class="small">إعدادات سريعة</b><p class="tiny muted" style="margin:2px 0 0">الاسم، النبذة، العملة والمزيد.</p></div><button class="btn sm" data-act="go" data-view="settings">${icon('settings', 'sm')} فتح</button></div></div>
+      ${pageChecklist(d, ctx.published)}
+      <div class="card pad"><h3 style="margin:0 0 9px;font-size:14px">أين تضع الرابط؟</h3><div class="stack" style="gap:10px"><div class="row" style="align-items:flex-start"><span class="st-ic-tile">${glyphSvg('user')}</span><p class="small muted" style="margin:0">في خانة الموقع ببايو إنستغرام وتيك توك ويوتيوب.</p></div><div class="row" style="align-items:flex-start"><span class="st-ic-tile">${glyphSvg('qr-code')}</span><p class="small muted" style="margin:0">رمز QR على الكراسات والمطبوعات وبطاقات الزيارة.</p></div><div class="row" style="align-items:flex-start"><span class="st-ic-tile">${glyphSvg('message-circle')}</span><p class="small muted" style="margin:0">في وصف مجموعات واتساب وتيليجرام وتوقيع البريد.</p></div></div></div>
     </div>
   </div>`;
-}
-
-/* ============================== links ============================== */
-export async function links(ctx) {
-  const d = ctx.draft;
-  const list = d.links || [];
-  return `<div class="page-head"><div><h2>الروابط</h2><p>أضف روابطك الاجتماعية وموقعك. تظهر أسفل المنتجات في صفحتك.</p></div><div class="actions"><button class="btn primary" data-act="add-link">${icon('plus', 'sm')} إضافة رابط</button></div></div>
-  ${list.length ? `<div class="list-stack">${list.map((l, i) => `<div class="item-card"><span class="handle">${icon('grip', 'sm')}</span><span class="ic-tile">${icon(PLATFORM_ICONS[l.icon] || PLATFORM_ICONS[platformFromUrl(l.u)] || 'globe')}</span><span class="body"><b>${esc(l.t || 'رابط بدون عنوان')}</b><span dir="ltr" style="text-align:start">${esc(hostLabel(l.u))}</span></span><span class="tools"><button class="btn icon sm" data-act="link-move" data-id="${attr(l.id)}" data-dir="-1" title="أعلى" ${i === 0 ? 'disabled' : ''}>${icon('chevron', 'sm')}</button><button class="btn icon sm" data-act="link-move" data-id="${attr(l.id)}" data-dir="1" title="أسفل" ${i === list.length - 1 ? 'disabled' : ''} style="transform:rotate(180deg)">${icon('chevron', 'sm')}</button><label class="switch"><input type="checkbox" data-toggle-kind="link:${attr(l.id)}" ${l.on ? 'checked' : ''}><i></i></label><button class="btn icon sm" data-act="edit-link" data-id="${attr(l.id)}">${icon('edit', 'sm')}</button><button class="btn icon sm danger" data-act="del-link" data-id="${attr(l.id)}">${icon('trash', 'sm')}</button></span></div>`).join('')}</div>` : emptyState({ icon: 'link', title: 'لا روابط بعد', text: 'أضف رابط واتساب أو إنستغرام أو موقعك ليصل إليك الزوار.', action: `<button class="btn primary" data-act="add-link">${icon('plus', 'sm')} إضافة أول رابط</button>` })}
-  <div class="callout" style="margin-top:18px">${icon('info')}<div><b>ترتيب الروابط</b><span>استخدم الأسهم لتغيير الترتيب. الرابط المخفي لا يظهر في الصفحة العامة لكنه يبقى محفوظًا.</span></div></div>`;
 }
 
 /* ============================== products ============================== */
@@ -232,7 +232,7 @@ export async function design(ctx) {
         <div class="field"><label>الموقع <span class="hint">اختياري</span></label><input class="input" data-field="profile.location" value="${attr(d.profile.location)}" placeholder="الدار البيضاء، المغرب"></div>
       </div></div>
       <div class="card"><div class="card-head"><div><h3>الثيم</h3><p>اختر لوحة ألوان تناسب علامتك</p></div></div><div class="card-body"><div class="theme-grid">${DESIGN_THEMES.map((t) => `<button class="theme-card ${d.design.theme === t.id ? 'on' : ''}" data-act="theme" data-theme="${t.id}"><span class="theme-swatch" style="background:linear-gradient(135deg,${t.bg},${t.accent})"></span><b>${t.name}</b></button>`).join('')}</div>
-        <div class="row" style="margin-top:16px;gap:14px;flex-wrap:wrap"><div class="field" style="margin:0;flex:1;min-width:140px"><label>لون التمييز</label><div class="row"><span class="color-dot"><input type="color" data-field="design.accent" value="${attr(d.design.accent || '#0d9488')}"></span><span class="mono small">${esc(d.design.accent || 'تلقائي')}</span>${d.design.accent ? `<button class="btn sm ghost" data-act="accent-reset">إعادة</button>` : ''}</div></div><div class="field" style="margin:0;flex:1;min-width:160px"><label>الخط</label><select class="select" data-field="design.font"><option value="cairo" ${d.design.font === 'cairo' ? 'selected' : ''}>Cairo — حديث</option><option value="tajawal" ${d.design.font === 'tajawal' ? 'selected' : ''}>Tajawal — أنيق</option><option value="ibm" ${d.design.font === 'ibm' ? 'selected' : ''}>IBM Plex Arabic — تقني</option><option value="system" ${d.design.font === 'system' ? 'selected' : ''}>خط النظام — سريع</option></select></div></div>
+        <div class="row" style="margin-top:16px;gap:14px;flex-wrap:wrap"><div class="field" style="margin:0;flex:1;min-width:140px"><label>لون التمييز</label><div class="row"><span class="color-dot"><input type="color" data-field="design.accent" value="${attr(d.design.accent || '#3b45c4')}"></span><span class="mono small">${esc(d.design.accent || 'تلقائي')}</span>${d.design.accent ? `<button class="btn sm ghost" data-act="accent-reset">إعادة</button>` : ''}</div></div><div class="field" style="margin:0;flex:1;min-width:160px"><label>الخط</label><select class="select" data-field="design.font"><option value="cairo" ${d.design.font === 'cairo' ? 'selected' : ''}>Cairo — حديث</option><option value="tajawal" ${d.design.font === 'tajawal' ? 'selected' : ''}>Tajawal — أنيق</option><option value="ibm" ${d.design.font === 'ibm' ? 'selected' : ''}>IBM Plex Arabic — تقني</option><option value="system" ${d.design.font === 'system' ? 'selected' : ''}>خط النظام — سريع</option></select></div></div>
       </div></div>
       <div class="card"><div class="card-head"><div><h3>شكل المنتجات</h3><p>الشبكة والصور والتفاصيل</p></div></div><div class="card-body"><div class="grid c2" style="gap:14px">
         <div class="field" style="margin:0"><label>طريقة العرض</label><div class="seg"><button class="${d.design.layout !== 'list' ? 'on' : ''}" data-act="design-set" data-key="layout" data-value="grid">شبكة</button><button class="${d.design.layout === 'list' ? 'on' : ''}" data-act="design-set" data-key="layout" data-value="list">قائمة</button></div></div>
@@ -259,10 +259,13 @@ export async function analytics(ctx) {
     ['زيارات', s.views_30d || 0, 'eye'], ['مشاهدة منتج', s.product_views_30d || 0, 'box'],
     ['بدء دفع', s.checkout_starts_30d || 0, 'cart'], ['طلبات', s.orders_30d || 0, 'receipt']
   ];
-  return `<div class="page-head"><div><h2>التحليلات</h2><p>آخر 30 يومًا · ${s.visitors_30d || 0} زائرًا · ${s.views_30d || 0} زيارة</p></div><div class="actions"><button class="btn" data-act="export-analytics">${icon('download', 'sm')} تصدير CSV</button></div></div>
+  const links = await studio.linkAnalyticsCard();
+  return `<div class="page-head"><div><h2>التحليلات</h2><p>زيارات صفحتك، النقرات على كل رابط، ومبيعات المتجر.</p></div></div>
+  ${links}
+  <div class="page-head" style="margin-top:28px"><div><h2 style="font-size:17px">المتجر</h2><p>آخر 30 يومًا · ${s.visitors_30d || 0} زائرًا · ${s.views_30d || 0} زيارة</p></div><div class="actions"><button class="btn" data-act="export-analytics">${icon('download', 'sm')} تصدير CSV</button></div></div>
   <div class="grid c4"><div class="card stat"><div class="ico amber">${icon('eye')}</div><div class="label">الزيارات</div><div class="value">${s.views_30d || 0}</div><div class="foot">${pctTrend(s.views_30d || 0, s.views_prev_30d || 0)}</div></div><div class="card stat"><div class="ico blue">${icon('users')}</div><div class="label">الزوار الفريدون</div><div class="value">${s.visitors_30d || 0}</div><div class="foot"><span>${pct(s.visitors_30d || 0, s.views_30d || 1)}% من الزيارات</span></div></div><div class="card stat"><div class="ico violet">${icon('box')}</div><div class="label">مشاهدات المنتجات</div><div class="value">${s.product_views_30d || 0}</div><div class="foot"><span>${s.checkout_starts_30d || 0} بدء دفع</span></div></div><div class="card stat"><div class="ico teal">${icon('trending')}</div><div class="label">التحويل</div><div class="value">${conv}%</div><div class="foot"><span>${s.orders_30d || 0} طلبًا</span></div></div></div>
   <div class="grid split" style="--split:1.5fr 1fr;margin-top:18px">
-    <div class="card"><div class="card-head"><div><h3>الزيارات اليومية</h3><p>آخر 30 يومًا</p></div><span class="chip amber">${s.views_30d || 0}</span></div><div class="card-body">${lineChart(views, { money: false })}<div class="chart-legend"><span><i style="background:#0d9488"></i>زيارات الصفحة</span></div></div></div>
+    <div class="card"><div class="card-head"><div><h3>الزيارات اليومية</h3><p>آخر 30 يومًا</p></div><span class="chip amber">${s.views_30d || 0}</span></div><div class="card-body">${lineChart(views, { money: false })}<div class="chart-legend"><span><i style="background:#3b45c4"></i>زيارات الصفحة</span></div></div></div>
     <div class="card"><div class="card-head"><div><h3>مسار الشراء</h3><p>من الزيارة إلى الطلب</p></div></div><div class="card-body"><div class="funnel">${funnel.map(([t, v], i) => `<div class="funnel-step"><span style="width:82px" class="small muted">${t}</span><span class="bar"><i style="width:${Math.max(3, (v / maxF) * 100)}%"></i><span>${v}</span></span><em>${i === 0 ? '100%' : pct(v, funnel[0][1]) + '%'}</em></div>`).join('')}</div></div></div>
   </div>
   <div class="grid c2" style="margin-top:18px"><div class="card"><div class="card-head"><div><h3>الإيرادات اليومية</h3><p>آخر 30 يومًا</p></div><span class="chip teal">${money(s.revenue_30d_minor || 0, cur(d))}</span></div><div class="card-body">${lineChart(revenue, { money: true, currency: cur(d) })}</div></div>
@@ -275,22 +278,22 @@ export async function analytics(ctx) {
 export async function settings(ctx) {
   const d = ctx.draft;
   const slug = ctx.store.slug;
-  return `<div class="page-head"><div><h2>الإعدادات</h2><p>بيانات المتجر والحساب. الحفظ تلقائي بعد كل تعديل.</p></div><div class="actions"><button class="btn" data-act="export">${icon('download', 'sm')} تصدير البيانات</button></div></div>
+  return `<div class="page-head"><div><h2>الإعدادات</h2><p>بيانات الصفحة والحساب. الحفظ تلقائي بعد كل تعديل.</p></div><div class="actions"><button class="btn" data-act="export">${icon('download', 'sm')} تصدير البيانات</button></div></div>
   <div class="grid split" style="--split:1.2fr .8fr">
     <div class="stack">
-      <div class="card"><div class="card-head"><div><h3>بيانات المتجر</h3><p>تظهر في صفحتك العامة ومحركات البحث</p></div></div><div class="card-body">
-        <div class="field"><label>اسم المتجر</label><input class="input" data-field="profile.name" value="${attr(d.profile.name)}" maxlength="60"></div>
+      <div class="card"><div class="card-head"><div><h3>بيانات الصفحة</h3><p>تظهر في صفحتك العامة ومحركات البحث</p></div></div><div class="card-body">
+        <div class="field"><label>الاسم</label><input class="input" data-field="profile.name" value="${attr(d.profile.name)}" maxlength="60"></div>
         <div class="field"><label>نبذة</label><textarea class="textarea" data-field="profile.bio" rows="3" maxlength="300">${esc(d.profile.bio)}</textarea></div>
         <div class="grid c2" style="gap:12px"><div class="field"><label>البريد للتواصل</label><input class="input" data-field="shop.email" type="email" dir="ltr" value="${attr(d.shop.email)}"></div><div class="field"><label>الهاتف</label><input class="input" data-field="shop.phone" dir="ltr" value="${attr(d.shop.phone)}" placeholder="+212…"></div></div>
         <div class="grid c2" style="gap:12px"><div class="field"><label>واتساب</label><input class="input" data-field="shop.whatsapp" dir="ltr" value="${attr(d.shop.whatsapp)}" placeholder="+212…"></div><div class="field"><label>تيليجرام</label><input class="input" data-field="shop.telegram" dir="ltr" value="${attr(d.shop.telegram)}" placeholder="@username"></div></div>
         <div class="grid c2" style="gap:12px"><div class="field"><label>المدينة</label><input class="input" data-field="shop.city" value="${attr(d.shop.city)}"></div><div class="field"><label>العملة</label><select class="select" data-field="shop.currency">${CURRENCIES.map(([c, n]) => `<option value="${c}" ${d.shop.currency === c ? 'selected' : ''}>${c} — ${n}</option>`).join('')}</select></div></div>
-        <div class="field"><label>لغة المتجر الافتراضية</label><select class="select" data-field="lang"><option value="ar" ${d.lang === 'ar' ? 'selected' : ''}>العربية</option><option value="fr" ${d.lang === 'fr' ? 'selected' : ''}>الفرنسية</option><option value="en" ${d.lang === 'en' ? 'selected' : ''}>الإنجليزية</option></select></div>
+        <div class="field"><label>لغة الصفحة الافتراضية</label><select class="select" data-field="lang"><option value="ar" ${d.lang === 'ar' ? 'selected' : ''}>العربية</option><option value="fr" ${d.lang === 'fr' ? 'selected' : ''}>الفرنسية</option><option value="en" ${d.lang === 'en' ? 'selected' : ''}>الإنجليزية</option></select></div>
       </div></div>
       <div class="card"><div class="card-head"><div><h3>السياسات والتسليم</h3><p>تظهر للزبون قبل الشراء</p></div></div><div class="card-body"><div class="field"><label>شروط البيع <span class="hint">اختياري</span></label><textarea class="textarea" data-field="shop.terms" rows="3" placeholder="سياسة الاسترجاع، مدة التسليم…">${esc(d.shop.terms)}</textarea></div><div class="field" style="margin:0"><label>ملاحظة التسليم العامة</label><input class="input" data-field="shop.deliveryNote" value="${attr(d.shop.deliveryNote)}" placeholder="مثال: تصلك المنتجات الرقمية فور تأكيد الدفع."></div></div></div>
       <div class="card"><div class="card-head"><div><h3>SEO ومشاركة الروابط</h3><p>عنوان ووصف ظهور متجرك في البحث</p></div></div><div class="card-body"><div class="field"><label>عنوان الصفحة</label><input class="input" data-field="seo.title" value="${attr(d.seo.title)}" maxlength="70" placeholder="${attr(d.profile.name)} — متجر رقمي"></div><div class="field"><label>الوصف</label><textarea class="textarea" data-field="seo.description" rows="2" maxlength="160">${esc(d.seo.description)}</textarea></div><div class="field" style="margin:0"><label>صورة المشاركة <span class="hint">رابط https</span></label><input class="input" data-field="seo.image" dir="ltr" value="${attr(d.seo.image)}" placeholder="https://…"></div></div></div>
     </div>
     <div class="stack">
-      <div class="card"><div class="card-head"><div><h3>رابط المتجر</h3><p>العنوان الذي يشاركه زبائنك</p></div></div><div class="card-body"><div class="field"><label>الرابط الحالي</label><div class="share-link"><input value="${attr(ctx.storeUrl())}" readonly><button class="btn sm" data-act="copy-store">${icon('copy', 'sm')}</button></div></div><div class="field" style="margin:0"><label>تغيير الرابط</label><div class="input-group"><span class="prefix">/</span><input class="input" id="slug-input" dir="ltr" value="${attr(slug)}" pattern="[a-z0-9][a-z0-9-]{2,39}"><button class="btn" data-act="check-slug">تحقق</button></div><p class="hint" id="slug-hint" style="margin-top:5px">3–40 حرفًا إنجليزيًا صغيرًا أو رقمًا أو شرطة. تغيير الرابط يبقي الطلبات القديمة.</p><button class="btn primary sm" style="margin-top:8px" data-act="save-slug">${icon('save', 'sm')} حفظ الرابط</button></div></div></div>
+      <div class="card"><div class="card-head"><div><h3>رابط الصفحة</h3><p>العنوان الذي تشاركه</p></div></div><div class="card-body"><div class="field"><label>الرابط الحالي</label><div class="share-link"><input value="${attr(ctx.storeUrl())}" readonly><button class="btn sm" data-act="copy-store">${icon('copy', 'sm')}</button></div></div><div class="field" style="margin:0"><label>تغيير الرابط</label><div class="input-group"><span class="prefix">/</span><input class="input" id="slug-input" dir="ltr" value="${attr(slug)}" pattern="[a-z0-9][a-z0-9-]{2,39}"><button class="btn" data-act="check-slug">تحقق</button></div><p class="hint" id="slug-hint" style="margin-top:5px">3–40 حرفًا إنجليزيًا صغيرًا أو رقمًا أو شرطة. تغيير الرابط يبقي الطلبات القديمة.</p><button class="btn primary sm" style="margin-top:8px" data-act="save-slug">${icon('save', 'sm')} حفظ الرابط</button></div></div></div>
       <div class="card"><div class="card-head"><div><h3>الحساب</h3><p>${esc(ctx.user?.email || '')}</p></div></div><div class="card-body"><div class="row between" style="margin-bottom:10px"><span class="small muted">تغيير كلمة المرور</span><button class="btn sm" data-act="reset-password">${icon('mail', 'sm')} إرسال رابط</button></div><div class="row between"><span class="small muted">تسجيل الخروج</span><button class="btn sm danger" data-act="logout">${icon('logout', 'sm')} خروج</button></div></div></div>
       <div class="card"><div class="card-head"><div><h3>النسخ الاحتياطي</h3><p>صدّر أو استورد مسودتك</p></div></div><div class="card-body"><div class="row wrap"><button class="btn" data-act="export">${icon('download', 'sm')} تصدير JSON</button><button class="btn" data-act="import">${icon('upload', 'sm')} استيراد</button></div><p class="tiny muted" style="margin:10px 0 0">يحتوي التصدير على المنتجات والروابط والإعدادات، وليس الطلبات.</p></div></div>
       <div class="card" style="border-color:#fecdd3"><div class="card-head" style="border-color:#ffe4e6"><div><h3 style="color:#be123c">منطقة الخطر</h3><p>إجراءات لا يمكن التراجع عنها</p></div></div><div class="card-body"><div class="row between" style="margin-bottom:12px"><div><b class="small">إيقاف نشر المتجر</b><p class="tiny muted" style="margin:2px 0 0">يبقى المحتوى محفوظًا.</p></div><button class="btn sm" data-act="unpublish">${icon('ban', 'sm')} إيقاف</button></div><div class="row between"><div><b class="small" style="color:#be123c">حذف المتجر</b><p class="tiny muted" style="margin:2px 0 0">المنتجات والطلبات والروابط نهائيًا.</p></div><button class="btn sm danger" data-act="delete-store">${icon('trash', 'sm')} حذف</button></div></div></div>
@@ -298,4 +301,7 @@ export async function settings(ctx) {
   </div>`;
 }
 
-export const VIEWS = { overview, store, links, products, orders, customers, discounts, payments, design, analytics, settings };
+export const VIEWS = {
+  overview, store, editor: studio.editor, appearance: studio.appearance, audience: studio.audience,
+  products, orders, customers, discounts, payments, design, analytics, settings
+};

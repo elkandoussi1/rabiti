@@ -16,6 +16,9 @@ globalThis.location = {
 };
 
 const ui = await import('../ui.js');
+const LP = await import('../linkpage.js');
+const QR = await import('../qr.js');
+const T = await import('../templates.js');
 const api = await import('../api.js');
 const views = await import('../views.js');
 
@@ -56,7 +59,14 @@ assert.equal(repaired.pay[0].on, 0);
 assert.equal(repaired.pay[1].on, 0);
 assert.equal(repaired.pay[2].on, 1);
 assert.match(repaired.pay[1].id, /^pay_/);
-assert.equal(repaired.links[0].u, 'https://example.com');
+/* v5: the old link list moves into link-page blocks once */
+assert.equal(repaired.links.length, 0);
+assert.equal(repaired.design.blocks[0].type, 'link');
+assert.equal(repaired.design.blocks[0].u, 'https://example.com');
+assert.equal(repaired.design.blocks.at(-1).type, 'products');
+assert.equal(repaired.__migrated, true);
+assert.equal(Object.keys(repaired).includes('__migrated'), false);
+assert.equal(JSON.stringify(repaired).includes('__migrated'), false);
 assert.equal(repaired.products[0].mode, 'paid');
 assert.equal(repaired.products[0].src.url, 'https://example.com/book.pdf');
 
@@ -167,7 +177,8 @@ assert.match(views.modeChip({ mode: 'paid' }), /مدفوع/);
 assert.match(views.modeChip({ mode: 'link' }), /رابط مجاني/);
 assert.match(views.modeChip({ mode: 'file' }), /ملف مجاني/);
 assert.match(views.modeChip({ mode: 'none' }), /عرض فقط/);
-assert.equal(Object.keys(views.VIEWS).length, 11);
+assert.equal(Object.keys(views.VIEWS).length, 13);
+for (const v of ['editor', 'appearance', 'audience']) assert.equal(typeof views.VIEWS[v], 'function');
 assert.equal(views.VIEW_META.orders.title, 'الطلبات');
 assert.equal(api.DESIGN_THEMES.length, 7);
 assert.equal(api.DESIGN_THEMES.some((theme) => theme.id === 'sand'), true);
@@ -182,4 +193,86 @@ assert.equal(
 /* ---------------- static configuration guard ---------------- */
 assert.equal(api.configured, true);
 
-console.log('PASS units: draft normalization, product modes, pricing, URLs, errors, CSV and view helpers');
+/* ---------------- link page model ---------------- */
+const fresh = api.defaultDraft();
+assert.deepEqual(fresh.design.blocks, []);
+assert.equal(fresh.design.lp.preset, 'majorelle');
+assert.deepEqual(fresh.vault, {});
+const keep = api.normalizeDraft({ design: { blocks: [] }, links: [{ t: 'x', u: 'https://x.com' }] });
+assert.equal(keep.links.length, 1, 'no second migration once blocks exist');
+
+const lp = LP.normalizeLp({ bg: 'red', btnRadius: 99, fontHead: 'nope', layout: 'hero', customCss: 'x'.repeat(9000), bgImage: 'javascript:alert(1)' });
+assert.equal(lp.bg, LP.defaultLp().bg);
+assert.equal(lp.btnRadius, 40);
+assert.equal(lp.fontHead, LP.defaultLp().fontHead);
+assert.equal(lp.layout, 'hero');
+assert.equal(lp.customCss.length, 8000);
+assert.equal(lp.bgImage, '');
+const pre = LP.applyPreset(LP.defaultLp(), 'neon');
+assert.equal(pre.preset, 'neon');
+assert.equal(pre.btnStyle, 'neon');
+assert.equal(pre.layout, LP.defaultLp().layout, 'presets keep the layout');
+assert.equal(LP.PRESETS.length >= 16, true);
+assert.equal(new Set(LP.PRESETS.map((p) => p.id)).size, LP.PRESETS.length);
+for (const p of LP.PRESETS) for (const k of Object.keys(p.lp)) assert.equal(LP.PRESET_KEYS.includes(k), true, `${p.id}.${k}`);
+for (const f of LP.FONTS) if (f.family) assert.match(LP.fontHref(f.id), /^https:\/\/fonts\.googleapis\.com\/css2\?family=[A-Za-z+0-9]+(:wght@[0-9;]+)?&display=swap$/);
+
+const blk = LP.normalizeBlock({ type: 'bogus', t: 'x' });
+assert.equal(blk.type, 'link');
+const locked = LP.normalizeBlock({ type: 'link', u: 'https://secret.example', lock: { salt: 'a', iv: 'b', ct: 'c' } });
+assert.equal(locked.u, '', 'a locked link never keeps its URL in public data');
+assert.equal(LP.normalizeBlock({ type: 'gallery', imgs: ['javascript:1', { src: 'https://x.com/a.jpg' }] }).imgs.length, 1);
+for (const type of Object.keys(LP.BLOCKS)) assert.equal(LP.newBlock(type).type, type);
+
+assert.equal(LP.detectPlatform('https://www.instagram.com/elkandoussicom'), 'instagram');
+assert.equal(LP.detectPlatform('https://youtu.be/abc'), 'youtube');
+assert.equal(LP.detectPlatform('https://wa.me/212600000000'), 'whatsapp');
+assert.equal(LP.detectPlatform('https://t.me/elkandoussicom'), 'telegram');
+assert.equal(LP.detectPlatform('https://x.com/a'), 'x');
+assert.equal(LP.detectPlatform('https://elkandoussi.blogspot.com'), 'blogger');
+assert.equal(LP.detectPlatform('mailto:a@b.co'), 'email');
+assert.equal(LP.detectPlatform('https://example.com'), '');
+assert.equal(LP.detectPlatform('https://notinstagram.example.com'), '');
+assert.equal(LP.platformHref('instagram', '@elkandoussicom'), 'https://instagram.com/elkandoussicom');
+assert.equal(LP.platformHref('whatsapp', '+212 600-000000'), 'https://wa.me/212600000000');
+assert.equal(LP.platformHref('email', 'a@b.co'), 'mailto:a@b.co');
+assert.equal(LP.safeHref('javascript:alert(1)'), '');
+assert.equal(LP.safeHref('example.com/x'), 'https://example.com/x');
+assert.equal(LP.safeImg('data:image/png;base64,AAAA'), 'data:image/png;base64,AAAA');
+assert.equal(LP.safeImg('data:text/html;base64,AAAA'), '');
+
+assert.equal(LP.videoEmbed('https://www.youtube.com/watch?v=dQw4w9WgXcQ').id, 'dQw4w9WgXcQ');
+assert.equal(LP.videoEmbed('https://youtube.com/shorts/dQw4w9WgXcQ').ratio, '9/16');
+assert.equal(LP.videoEmbed('https://vimeo.com/76979871').kind, 'vimeo');
+assert.equal(LP.videoEmbed('https://example.com/v.mp4'), null);
+assert.match(LP.musicEmbed('https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC').src, /open\.spotify\.com\/embed\/track\//);
+assert.match(LP.musicEmbed('https://soundcloud.com/a/b').src, /^https:\/\/w\.soundcloud\.com\/player\//);
+
+/* rendering escapes everything the owner types */
+const evil = '"><img src=x onerror=alert(1)>';
+const page = LP.renderLinkPage({
+  profile: { name: evil, bio: evil },
+  design: { lp: { notice: evil, footerText: evil }, blocks: [{ type: 'link', t: evil, u: 'javascript:alert(1)' }, { type: 'text', t: evil }, { type: 'link', t: 'ok', u: 'https://ok.example' }], socials: [{ p: 'instagram', u: evil }] }
+}, { mode: 'public' }).html;
+assert.equal(page.includes('<img src=x'), false);
+assert.equal(page.includes('javascript:'), false);
+assert.match(page, /href="https:\/\/ok\.example"/);
+const scheduled = LP.renderLinkPage({ design: { blocks: [{ type: 'link', t: 'FUTURE_LINK', u: 'https://a.example', from: '2999-01-01T00:00' }, { type: 'link', t: 'OFF_LINK', u: 'https://b.example', on: 0 }] } }, { mode: 'public' }).html;
+assert.equal(scheduled.includes('FUTURE_LINK'), false);
+assert.equal(scheduled.includes('OFF_LINK'), false);
+assert.equal(LP.renderLinkPage({ design: { blocks: [{ type: 'link', t: 'FUTURE_LINK', u: 'https://a.example', from: '2999-01-01T00:00' }] } }, { mode: 'preview' }).html.includes('FUTURE_LINK'), true);
+
+/* locked links round-trip with the right code only */
+const lock = await LP.lockUrl('https://drive.example/secret', 'salam-2026', 'hint');
+assert.equal(JSON.stringify(lock).includes('drive.example'), false);
+assert.equal(await LP.unlockUrl(lock, 'salam-2026'), 'https://drive.example/secret');
+await assert.rejects(() => LP.unlockUrl(lock, 'wrong'));
+
+/* QR matrix sizes and templates */
+assert.equal(QR.qrMatrix('hi').length, 21);
+assert.equal(QR.qrMatrix('https://elkandoussi1.github.io/rabiti/public.html?store=elkandoussi').length, 37);
+assert.match(QR.qrSvg('x'), /^<svg/);
+for (const t of T.TEMPLATES) { assert.equal(t.blocks().length > 2, true); assert.equal(LP.PRESETS.some((p) => p.id === t.preset), true); }
+assert.equal(T.demoPayload().design.blocks.length > 5, true);
+
+console.log('PASS units: draft normalization, link-page model, rendering safety, locks, QR, product modes, pricing, URLs and view helpers');

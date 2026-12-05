@@ -6,6 +6,7 @@ import {
 import * as api from './api.js';
 import { normalizeDraft, defaultDraft, storeUrl, newLink, newProduct, newPayMethod } from './api.js';
 import { VIEWS, VIEW_META, price, modeChip } from './views.js';
+import * as studio from './studio.js';
 
 const state = {
   session: null, user: null, store: null, view: 'overview', query: {},
@@ -51,15 +52,15 @@ function renderConfigError(msg = '') {
 /* ============================== auth ============================== */
 function artPanel() {
   return `<div class="auth-brand"><span class="logo-mark">${icon('link')}</span>رابطي</div>
-    <div><h1>صفحتك،<br>متجرك،<br><em>هوية واحدة.</em></h1>
-    <p>ابنِ صفحة روابط أنيقة وبِع منتجاتك الرقمية بطرق دفع تناسب المغرب والعالم، من لوحة تحكم واحدة.</p>
+    <div><h1>كل روابطك في صفحة تشبهك.</h1>
+    <p>صمّم صفحة روابطك بقوالب وخطوط عربية وأيقونات المنصات، وأضف فيديو ومعرضًا ونموذج اشتراك ومتجرًا رقميًا، ثم تابع النقرات على كل رابط.</p>
     <ul>
-      <li><span>${icon('check', 'sm')}</span>روابط ومنتجات بلا حدود</li>
-      <li><span>${icon('check', 'sm')}</span>طلبات وتسليم رقمي آمن</li>
-      <li><span>${icon('check', 'sm')}</span>YouCan Pay والتحويل البنكي وCashPlus</li>
-      <li><span>${icon('check', 'sm')}</span>تحليلات وأكواد خصم وعملاء</li>
+      <li><span>${icon('check', 'sm')}</span>16 قالبًا وأكثر من 35 خطًا وتحكّم في كل لون</li>
+      <li><span>${icon('check', 'sm')}</span>17 نوعًا من العناصر: روابط، فيديو، موسيقى، خريطة، عدّ تنازلي…</li>
+      <li><span>${icon('check', 'sm')}</span>إحصاءات لكل رابط، مشتركون ورسائل</li>
+      <li><span>${icon('check', 'sm')}</span>متجر رقمي بدفع مغربي وتسليم آمن</li>
     </ul></div>
-    <div class="auth-quote"><b>«رابطي»</b> — كل ما تحتاجه لتحويل متابيعك إلى متجر حقيقي، بدون اشتراك شهري وبدون تعقيد.</div>`;
+    <div class="auth-quote"><b>«رابطي»</b> صفحة واحدة تجمع حساباتك ودروسك ومنتجاتك، بلا اشتراك شهري.</div>`;
 }
 
 function renderAuth(mode = 'login', msg = '') {
@@ -158,14 +159,14 @@ function renderOnboarding(msg = '') {
   document.body.innerHTML = `<div class="auth" dir="rtl"><div class="auth-art">${artPanel()}</div>
     <div class="auth-panel"><div class="auth-card" style="max-width:500px">
       <div class="brand-sm"><span class="logo-mark">${icon('link')}</span>رابطي</div>
-      <h2>اختر رابط متجرك</h2>
-      <p class="sub">هذا هو العنوان الذي سيشاركه زبائنك. يمكنك تغييره لاحقًا.</p>
+      <h2>اختر رابط صفحتك</h2>
+      <p class="sub">هذا هو العنوان الذي ستضعه في البايو وتشاركه. يمكنك تغييره لاحقًا.</p>
       <form id="onboard-form">
-        <div class="field"><label>اسم المتجر</label><input class="input" id="ob-name" value="${attr(state.user?.user_metadata?.name || '')}" placeholder="مثال: استوديو نور" required></div>
+        <div class="field"><label>الاسم الظاهر</label><input class="input" id="ob-name" value="${attr(state.user?.user_metadata?.name || '')}" placeholder="مثال: استوديو نور" required></div>
         <div class="field"><label>رابط المتجر</label><div class="input-group"><span class="prefix">/</span><input class="input" id="ob-slug" dir="ltr" value="${attr(suggested)}" pattern="[a-z0-9][a-z0-9-]{2,39}" required><button type="button" class="btn" id="ob-check">تحقق</button></div><p class="hint" id="ob-hint" style="margin-top:6px">3–40 حرفًا إنجليزيًا صغيرًا أو رقمًا أو شرطة.</p></div>
         <div class="field"><label>العملة</label><select class="select" id="ob-currency">${['MAD', 'USD', 'EUR', 'SAR', 'AED', 'GBP', 'EGP', 'DZD', 'TND'].map((c) => `<option value="${c}">${c}</option>`).join('')}</select></div>
         ${msg ? `<div class="form-error">${esc(msg)}</div>` : ''}
-        <button class="btn primary block lg" id="ob-submit">إنشاء المتجر</button>
+        <button class="btn primary block lg" id="ob-submit">إنشاء صفحتي</button>
       </form>
       <div class="auth-alt"><button type="button" id="ob-logout">تسجيل الخروج</button> · <button type="button" id="ob-import">استيراد مسودة JSON</button></div>
     </div></div></div>`;
@@ -201,12 +202,12 @@ function renderOnboarding(msg = '') {
       d.shop.email = state.user?.email || '';
       d.shop.currency = $('#ob-currency').value;
       d.seo.title = name;
-      d.seo.description = `متجر ${name} — روابط ومنتجات رقمية.`;
+      d.seo.description = `${name} — كل الروابط في صفحة واحدة.`;
       state.store = await api.createStore(s, d);
-      history.replaceState(null, '', '#/overview');
-      localStorage.setItem('rabiti:lastView', 'overview');
+      history.replaceState(null, '', '#/editor');
+      localStorage.setItem('rabiti:lastView', 'editor');
       await afterStoreLoaded();
-    } catch (err) { btn.disabled = false; btn.textContent = 'إنشاء المتجر'; toast(api.errorText(err), 'err'); }
+    } catch (err) { btn.disabled = false; btn.textContent = 'إنشاء صفحتي'; toast(api.errorText(err), 'err'); }
   };
 }
 
@@ -240,6 +241,7 @@ function safeSlug(value, fallback = 'mystore') {
 async function afterStoreLoaded() {
   state.booted = true;
   state.dirty = false;
+  studio.resetStudio();
   const saved = localStorage.getItem('rabiti:lastView');
   const hashView = location.hash.replace(/^#\/?/, '').split('?')[0];
   state.view = VIEW_META[hashView] ? hashView : (VIEW_META[saved] ? saved : 'overview');
@@ -247,6 +249,7 @@ async function afterStoreLoaded() {
   renderShell();
   route();
   refreshStats();
+  if (state.store.draft.__migrated) { touch(); toast('نقلنا روابطك القديمة إلى المحرر الجديد', 'ok', 5000); }
 }
 
 async function isPublished() {
@@ -259,11 +262,11 @@ async function isPublished() {
 
 /* ============================== shell ============================== */
 const NAV = [
-  { group: 'الرئيسية', items: [['overview', 'نظرة عامة', 'dashboard'], ['store', 'المتجر والنشر', 'globe']] },
-  { group: 'المتجر', items: [['links', 'الروابط', 'link'], ['products', 'المنتجات', 'box'], ['orders', 'الطلبات', 'receipt'], ['customers', 'العملاء', 'users'], ['discounts', 'أكواد الخصم', 'tag']] },
-  { group: 'الإعدادات', items: [['payments', 'المدفوعات', 'wallet'], ['design', 'التصميم', 'palette'], ['analytics', 'التحليلات', 'chart'], ['settings', 'الإعدادات', 'settings']] }
+  { group: 'صفحتي', items: [['overview', 'نظرة عامة', 'dashboard'], ['editor', 'المحرر', 'link'], ['appearance', 'المظهر', 'palette'], ['audience', 'الجمهور', 'users'], ['analytics', 'التحليلات', 'chart'], ['store', 'النشر والمشاركة', 'globe']] },
+  { group: 'المتجر', items: [['products', 'المنتجات', 'box'], ['orders', 'الطلبات', 'receipt'], ['customers', 'العملاء', 'user'], ['discounts', 'أكواد الخصم', 'tag'], ['payments', 'المدفوعات', 'wallet'], ['design', 'شكل المتجر', 'layout']] },
+  { group: 'الحساب', items: [['settings', 'الإعدادات', 'settings']] }
 ];
-const MOBILE_NAV = [['overview', 'الرئيسية', 'dashboard'], ['products', 'المنتجات', 'box'], ['orders', 'الطلبات', 'receipt'], ['store', 'المتجر', 'globe'], ['settings', 'الإعدادات', 'settings']];
+const MOBILE_NAV = [['overview', 'الرئيسية', 'dashboard'], ['editor', 'المحرر', 'link'], ['appearance', 'المظهر', 'palette'], ['analytics', 'الأرقام', 'chart'], ['store', 'مشاركة', 'globe']];
 
 function renderShell() {
   const d = draft();
@@ -288,13 +291,14 @@ function renderShell() {
           <button class="searchbox" data-act="command" aria-label="بحث سريع"><span class="ic">${icon('search')}</span><input placeholder="بحث سريع…  ⌘K" readonly></button>
           <span class="chip hidden" id="save-state"></span>
           <button class="btn sm hidden" data-act="install-app" data-install-app aria-label="تثبيت التطبيق" title="تثبيت التطبيق">${icon('download', 'sm')}<span class="hide-sm"> تثبيت</span></button>
-          <a class="btn sm" href="${attr(storeUrl(state.store.slug))}" target="_blank" rel="noopener" data-act="open-store">${icon('external', 'sm')} <span class="hide-sm">المتجر</span></a>
+          <a class="btn sm" href="${attr(storeUrl(state.store.slug))}" target="_blank" rel="noopener" data-act="open-store">${icon('external', 'sm')} <span class="hide-sm">صفحتي</span></a>
           <button class="btn primary sm" data-act="publish" id="publish-btn">${icon('rocket', 'sm')} نشر</button>
           <button class="top-avatar" id="top-avatar" aria-label="الحساب">${esc(initials(d.profile.name, state.user?.email))}</button>
         </div>
       </header>
       <main class="content" id="view">${spinner()}</main>
     </div>
+    ${studio.previewAside()}
   </div>
   <nav class="mobile-nav">${MOBILE_NAV.map(([v, label, ic]) => `<a href="#/${v}" data-nav="${v}" class="${state.view === v ? 'on' : ''}">${icon(ic)}<span>${label}</span></a>`).join('')}</nav>
   <div id="menu-root"></div>`;
@@ -386,7 +390,8 @@ async function doLogout() {
 /* ============================== routing ============================== */
 function route() {
   const raw = location.hash.replace(/^#\/?/, '');
-  const [v, query] = raw.split('?');
+  const [v0, query] = raw.split('?');
+  const v = v0 === 'links' ? 'editor' : v0;
   state.view = VIEW_META[v] ? v : 'overview';
   state.query = Object.fromEntries(new URLSearchParams(query || ''));
   updateShellActive();
@@ -410,6 +415,7 @@ async function renderView() {
     viewEl().innerHTML = html;
     updateShellActive();
     syncChrome();
+    studio.mount(state.view);
     if (state.view === 'overview' || state.view === 'orders' || state.view === 'analytics') refreshStats();
   } catch (e) {
     if (token !== state.renderToken) return;
@@ -430,6 +436,7 @@ function touch() {
   state.dirty = true;
   state.editVersion++;
   updateSaveState();
+  studio.onDraftChange();
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => persist(), 750);
 }
@@ -491,7 +498,7 @@ async function publishNow(trigger) {
     const slug = await api.publish(state.store.revision);
     state.storePublished = true; state.publishedAt = new Date().toISOString();
     updateSaveState();
-    toast('تم نشر المتجر بنجاح', 'ok');
+    toast('تم النشر', 'ok');
     publishModal(slug);
     refreshStats();
     if (state.view === 'store' || state.view === 'overview') renderView();
@@ -513,10 +520,10 @@ async function publishNow(trigger) {
 function publishModal(slug) {
   const url = storeUrl(slug);
   modal({
-    title: 'متجرك منشور 🎉', sub: 'أصبح رابطك جاهزًا للمشاركة.', body: `
+    title: 'صفحتك منشورة', sub: 'أصبح رابطك جاهزًا للمشاركة.', body: `
       <div class="share-box"><div class="share-link"><input id="pub-url" value="${attr(url)}" readonly><button class="btn primary sm" data-copy>${icon('copy', 'sm')} نسخ</button></div>
-      <div class="row" style="margin-top:10px;flex-wrap:wrap"><a class="btn sm" href="${attr(url)}" target="_blank" rel="noopener">${icon('external', 'sm')} فتح المتجر</a><a class="btn sm" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent('تفضل بزيارة متجري: ' + url)}">${icon('whatsapp', 'sm')} واتساب</a><a class="btn sm" target="_blank" rel="noopener" href="https://t.me/share/url?url=${encodeURIComponent(url)}">${icon('telegram', 'sm')} تيليجرام</a></div></div>
-      <div class="callout ok" style="margin-top:14px">${icon('shield')}<div><b>التسليم محمي</b><span>ملفات المنتجات المدفوعة لا تظهر إلا بعد تأكيد الدفع.</span></div></div>`,
+      <div class="row" style="margin-top:10px;flex-wrap:wrap"><a class="btn sm" href="${attr(url)}" target="_blank" rel="noopener">${icon('external', 'sm')} فتح الصفحة</a><button class="btn sm" data-act="st-qr">${icon('qr', 'sm')} QR</button><a class="btn sm" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(url)}">${icon('whatsapp', 'sm')} واتساب</a><a class="btn sm" target="_blank" rel="noopener" href="https://t.me/share/url?url=${encodeURIComponent(url)}">${icon('telegram', 'sm')} تيليجرام</a></div></div>
+      <div class="callout ok" style="margin-top:14px">${icon('shield')}<div><b>ما تغيّر بعد الآن يبقى مسودة</b><span>عدّل بحرية، ثم اضغط «نشر» مرة أخرى ليظهر للزوار.</span></div></div>`,
     onMount: (box) => { box.querySelector('[data-copy]').onclick = () => copyText(url); },
     foot: `<button class="btn primary" data-close>تم</button>`
   });
@@ -572,6 +579,8 @@ const ctx = {
   }
 };
 
+studio.initStudio(ctx);
+
 function promptText(title, expected) {
   return new Promise((resolve) => {
     let done = false;
@@ -595,7 +604,7 @@ function openPreview() {
   url.searchParams.set('store', state.store.slug);
   url.searchParams.set('preview', '1');
   modal({
-    title: 'معاينة المتجر', sub: 'هكذا سيراه الزبون بعد النشر.', wide: true,
+    title: 'معاينة الصفحة', sub: 'هكذا سيراها الزوار بعد النشر.', wide: true,
     body: `<div class="preview-toolbar"><div class="dots"><i></i><i></i><i></i></div><div class="url">${esc(url.href)}</div><a class="btn sm" href="${attr(url.href)}" target="_blank" rel="noopener">${icon('external', 'sm')} فتح</a></div><iframe class="preview-frame" src="${attr(url.href)}" title="معاينة المتجر"></iframe>`,
     foot: `<button class="btn" data-close>إغلاق</button><button class="btn primary" data-publish>${icon('rocket', 'sm')} نشر الآن</button>`,
     onMount: (box) => { box.querySelector('[data-publish]').onclick = () => { uiClose(); publishNow(); }; }
@@ -618,10 +627,12 @@ function openHelp() {
 
 function openCommand() {
   const actions = [
+    ['editor', 'المحرر: الروابط والعناصر', 'link'], ['appearance', 'المظهر: القوالب والألوان والخطوط', 'palette'], ['audience', 'الجمهور: المشتركون والرسائل', 'users'],
+    ['add-link', 'إضافة عنصر إلى الصفحة', 'plus'], ['templates', 'قوالب جاهزة', 'layout'], ['qr', 'رمز QR لصفحتي', 'qr'],
     ['overview', 'نظرة عامة', 'dashboard'], ['products', 'المنتجات', 'box'], ['orders', 'الطلبات', 'receipt'],
     ['customers', 'العملاء', 'users'], ['discounts', 'أكواد الخصم', 'tag'], ['payments', 'المدفوعات', 'wallet'],
-    ['design', 'التصميم', 'palette'], ['analytics', 'التحليلات', 'chart'], ['settings', 'الإعدادات', 'settings'], ['store', 'المتجر والنشر', 'globe'],
-    ['add-product', 'إضافة منتج جديد', 'plus'], ['publish', 'نشر المتجر', 'rocket'], ['preview', 'معاينة المتجر', 'eye'], ['help', 'دليل الاستخدام', 'help']
+    ['design', 'شكل المتجر', 'layout'], ['analytics', 'التحليلات', 'chart'], ['settings', 'الإعدادات', 'settings'], ['store', 'النشر والمشاركة', 'globe'],
+    ['add-product', 'إضافة منتج جديد', 'plus'], ['publish', 'نشر الصفحة', 'rocket'], ['preview', 'معاينة الصفحة المنشورة', 'eye'], ['help', 'دليل الاستخدام', 'help']
   ];
   modal({
     title: 'بحث سريع', sub: 'انتقل إلى أي قسم أو نفّذ إجراءً', body: `<input class="input" id="cmd-input" placeholder="اكتب للبحث…" autocomplete="off"><div class="list-stack" id="cmd-list" style="margin-top:12px"></div>`,
@@ -640,6 +651,9 @@ function openCommand() {
   });
 }
 function runCommand(cmd) {
+  if (cmd === 'add-link') return studio.openLibrary();
+  if (cmd === 'templates') return studio.openTemplates();
+  if (cmd === 'qr') return studio.openQrModal();
   if (cmd === 'add-product') return openProductEditor();
   if (cmd === 'publish') return publishNow();
   if (cmd === 'preview') return openPreview();
@@ -952,7 +966,7 @@ document.addEventListener('click', async (e) => {
   if (act === 'delete-store') return ctx.deleteStore();
   if (act === 'payment-guide') return openPaymentGuide();
   if (act === 'add-product') return openProductEditor();
-  if (act === 'add-link') return openLinkEditor();
+  if (act === 'add-link') return studio.openLibrary();
   if (act === 'add-payment') return openPaymentEditor();
   if (act === 'add-discount') return openDiscountEditor();
   if (act === 'edit-product') return openProductEditor(btn.dataset.id);
@@ -1234,6 +1248,7 @@ async function openCustomerDrawer(email) {
 
 /* expose view-specific handlers */
 window.__rabitiActions = window.__rabitiActions || {};
+studio.registerActions(window.__rabitiActions);
 window.RABITI_APP = {
   persist, toast, api, renderView,
   get state() { return state; }
