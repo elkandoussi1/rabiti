@@ -322,7 +322,7 @@ export function lineChart(points, { width = 720, height = 220, money: isMoney = 
     return `<text x="${x(i).toFixed(1)}" y="${height - 6}" font-size="9" fill="#98a2b3" text-anchor="middle">${esc(p.label || '')}</text>`;
   }).join('');
   return `<svg class="chart" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" role="img">
-    <defs><linearGradient id="chartFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#0d9488" stop-opacity=".32"/><stop offset="100%" stop-color="#0d9488" stop-opacity="0"/></linearGradient></defs>
+    <defs><linearGradient id="chartFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#3b45c4" stop-opacity=".32"/><stop offset="100%" stop-color="#3b45c4" stop-opacity="0"/></linearGradient></defs>
     ${grid}<path class="area" d="${area}"/><path class="line" d="${line}"/>${labels}
     ${points.map((p, i) => `<circle class="dot" cx="${x(i).toFixed(1)}" cy="${y(p.value).toFixed(1)}" r="2.6"><title>${esc(p.label)}: ${isMoney ? esc(money(p.value, currency, lang)) : p.value}</title></circle>`).join('')}
   </svg>`;

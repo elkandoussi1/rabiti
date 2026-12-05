@@ -2,7 +2,7 @@
  * PostgreSQL/PGlite end-to-end tests for the Rabiti v2 schema.
  *
  * The test creates the same roles Supabase provides, applies schema.sql and
- * v2.sql in order, then exercises the public and owner-facing RPCs with the
+ * v2.sql in order (and v4-links.sql near the end), then exercises the public and owner-facing RPCs with the
  * same permissions a real project uses.
  */
 const fs = require('node:fs');
@@ -371,8 +371,63 @@ async function rejects(promise, pattern) {
     null
   );
 
+  /* ---------------- v3: link page lives in design; the vault never publishes ---------------- */
+  await as('authenticated', USER_A);
+  const rev = (await db.query('select revision from public.rabiti_stores where owner_id=$1', [USER_A])).rows[0].revision;
+  const lpDraft = clone(baseDraft);
+  lpDraft.design = { theme: 'sand', lp: { preset: 'majorelle' }, socials: [{ id: 's1', p: 'youtube', u: 'teacher', on: 1 }],
+    blocks: [{ id: 'blk_a', type: 'link', t: 'Lessons', u: 'https://example.com/lessons', on: 1 }, { id: 'blk_lock', type: 'link', t: 'Locked', u: '', lock: { salt: 's', iv: 'i', ct: 'c' }, on: 1 }] };
+  lpDraft.vault = { blk_lock: { u: 'https://example.com/very-secret', code: 'salam' } };
+  const rev2 = (await db.query('select public.rabiti_save($1,$2) as r', [JSON.stringify(lpDraft), rev])).rows[0].r;
+  await db.query('select public.rabiti_publish($1)', [rev2]);
+  const lpPayload = (await db.query("select payload from public.rabiti_pages where slug='teacher'")).rows[0].payload;
+  assert.deepEqual(lpPayload.design.blocks.map((b) => b.id), ['blk_a', 'blk_lock']);
+  assert.equal(lpPayload.design.socials[0].p, 'youtube');
+  assert.equal(JSON.stringify(lpPayload).includes('very-secret'), false, 'locked URLs stay in the private vault');
+  assert.equal('vault' in lpPayload, false);
+
+  /* ---------------- v4: leads and link statistics ---------------- */
+  await db.exec('reset role');
+  await db.exec(read('supabase/v4-links.sql'));
+  await as('anon');
+  assert.equal((await db.query("select public.rabiti_lead('teacher','subscribe','blk_s','Salma','Salma@Example.com','','') as ok")).rows[0].ok, true);
+  assert.equal((await db.query("select public.rabiti_lead('teacher','subscribe','blk_s','','salma@example.com','','') as ok")).rows[0].ok, true);
+  await db.query("select public.rabiti_lead('teacher','contact','blk_c','Mariam','mariam@example.com','+212600','Hello teacher')");
+  await rejects(db.query("select public.rabiti_lead('teacher','subscribe','','','not-an-email','','')"), /INVALID_EMAIL/);
+  await rejects(db.query("select public.rabiti_lead('teacher','contact','','A','a@example.com','','   ')"), /INVALID_LEAD/);
+  await rejects(db.query("select public.rabiti_lead('teacher','spam','','A','a@example.com','','x')"), /INVALID_LEAD/);
+  await rejects(db.query("select public.rabiti_lead('nobody-here','subscribe','','','a@example.com','','')"), /STORE_NOT_PUBLISHED/);
+  await db.query("select public.rabiti_lead('teacher','contact','','B','b@example.com','','1')");
+  await db.query("select public.rabiti_lead('teacher','contact','','B','b@example.com','','2')");
+  await db.query("select public.rabiti_lead('teacher','contact','','B','b@example.com','','3')");
+  await rejects(db.query("select public.rabiti_lead('teacher','contact','','B','b@example.com','','4')"), /TOO_MANY_LEADS/);
+  await rejects(db.query('select * from public.rabiti_leads'), /permission denied/);
+  await rejects(db.query("insert into public.rabiti_leads(store_slug,kind,email) values('teacher','subscribe','x@example.com')"), /permission denied/);
+  await rejects(db.query('select public.rabiti_link_stats(30)'), /permission denied/);
+  await db.query("select public.rabiti_track('teacher','link_click','blk_a','https://example.com/lessons','visitor-1','')");
+  await db.query("select public.rabiti_track('teacher','link_click','blk_a','https://example.com/lessons','visitor-2','')");
+  await db.query("select public.rabiti_track('teacher','page_view','','/','visitor-1','https://l.instagram.com/')");
+
+  await as('authenticated', USER_B);
+  assert.equal((await db.query('select count(*)::int as n from public.rabiti_leads')).rows[0].n, 0);
+  await as('authenticated', USER_A);
+  const leads = (await db.query('select kind,email from public.rabiti_leads order by created_at')).rows;
+  assert.equal(leads.filter((l) => l.kind === 'subscribe').length, 1, 'a repeated subscription is stored once');
+  assert.equal(leads.find((l) => l.kind === 'subscribe').email, 'salma@example.com');
+  assert.equal(leads.filter((l) => l.kind === 'contact').length, 4);
+  const linkStats = (await db.query('select public.rabiti_link_stats(30) as s')).rows[0].s;
+  assert.equal(linkStats.days, 30);
+  assert.equal(linkStats.daily.length, 30);
+  assert.equal(linkStats.links[0].id, 'blk_a');
+  assert.equal(linkStats.links[0].clicks, 2);
+  assert.equal(linkStats.links[0].visitors, 2);
+  assert.equal(linkStats.referrers.some((r) => r.host === 'l.instagram.com'), true);
+  assert.equal((await db.query('select public.rabiti_link_stats(9999) as s')).rows[0].s.days, 365);
+  await db.query("delete from public.rabiti_leads where email = 'mariam@example.com'");
+  assert.equal((await db.query("select count(*)::int as n from public.rabiti_leads where email = 'mariam@example.com'")).rows[0].n, 0);
+
   await db.close();
-  console.log('PASS schema: publish, secrets, coupons, orders, delivery, refunds, RLS, stats, slug and payment confirmation');
+  console.log('PASS schema: publish, secrets, coupons, orders, delivery, refunds, RLS, stats, slug, payment confirmation, link page, leads and link stats');
 })().catch((error) => {
   console.error(error);
   process.exit(1);

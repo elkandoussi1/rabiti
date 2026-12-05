@@ -1,5 +1,5 @@
 /* Rabiti service worker: app shell offline, fresh files when online. */
-const CACHE = "rabiti-v14-v2";
+const CACHE = "rabiti-v15-v2";
 const ASSETS = [
   "./index.html",
   "./public.html",
@@ -10,6 +10,14 @@ const ASSETS = [
   "./views.js",
   "./app.js",
   "./public.js",
+  "./linkpage.js",
+  "./linkpage.css",
+  "./studio.js",
+  "./studio.css",
+  "./icons.js",
+  "./qr.js",
+  "./templates.js",
+  "./preview.html",
   "./app-update.js",
   "./config.js",
   "./supabase.min.js",
@@ -64,8 +72,9 @@ self.addEventListener("fetch", (event) => {
     const root = new URL("./", self.registration.scope).pathname;
     const index = new URL("index.html", self.registration.scope).pathname;
     const store = new URL("public.html", self.registration.scope).pathname;
-    if (![root, index, store].includes(path)) return;
-    event.respondWith(networkFirst(request, path === store ? "./public.html" : "./index.html"));
+    const preview = new URL("preview.html", self.registration.scope).pathname;
+    if (![root, index, store, preview].includes(path)) return;
+    event.respondWith(networkFirst(request, path === store ? "./public.html" : path === preview ? "./preview.html" : "./index.html"));
     return;
   }
 

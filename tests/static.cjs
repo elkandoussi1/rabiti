@@ -22,10 +22,11 @@ function walk(dir, out = []) {
 
 /* ---------------- required files ---------------- */
 const required = [
-  'index.html', 'public.html', 'app.js', 'views.js', 'api.js', 'ui.js', 'public.js',
+  'index.html', 'public.html', 'preview.html', 'app.js', 'views.js', 'api.js', 'ui.js', 'public.js',
+  'linkpage.js', 'linkpage.css', 'studio.js', 'studio.css', 'icons.js', 'qr.js', 'templates.js',
   'app.css', 'store.css', 'sw.js', 'app-update.js', 'manifest.webmanifest', 'release.json',
   'config.js', 'supabase.min.js', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png',
-  'supabase/schema.sql', 'supabase/v2.sql', 'supabase/v3-receipts.sql',
+  'supabase/schema.sql', 'supabase/v2.sql', 'supabase/v3-receipts.sql', 'supabase/v4-links.sql',
   'supabase/functions/youcanpay-tokenize/index.ts',
   'supabase/functions/youcanpay-webhook/index.ts',
   'supabase/functions/rabiti-receipt/index.ts',
@@ -78,6 +79,11 @@ assert.match(index, /<script src="app-update\.js" defer><\/script>/);
 assert.match(index, /<link rel="stylesheet" href="app\.css">/);
 assert.match(publicHtml, /<script type="module" src="public\.js"><\/script>/);
 assert.match(publicHtml, /<link rel="stylesheet" href="store\.css">/);
+assert.match(publicHtml, /<link rel="stylesheet" href="linkpage\.css">/);
+assert.match(index, /<link rel="stylesheet" href="studio\.css">/);
+const previewHtml = read('preview.html');
+assert.match(previewHtml, /<link rel="stylesheet" href="linkpage\.css">/);
+assert.match(previewHtml, /e\.origin !== location\.origin/, 'preview only accepts same-origin messages');
 assert.match(publicHtml, /<script src="config\.js"><\/script>/);
 assert.match(publicHtml, /<script src="supabase\.min\.js"><\/script>/);
 assert.equal(index.indexOf('config.js') < index.indexOf('supabase.min.js'), true);
@@ -87,7 +93,7 @@ assert.equal(publicHtml.indexOf('config.js') < publicHtml.indexOf('public.js'), 
 const localRefs = (html) => [...html.matchAll(/(?:src|href)="([^"]+)"/g)]
   .map((match) => match[1])
   .filter((ref) => !/^(?:https?:|data:|mailto:|tel:|#)/i.test(ref));
-for (const [file, html] of [['index.html', index], ['public.html', publicHtml]]) {
+for (const [file, html] of [['index.html', index], ['public.html', publicHtml], ['preview.html', previewHtml]]) {
   for (const ref of localRefs(html)) {
     const clean = ref.split(/[?#]/)[0];
     assert.equal(exists(clean), true, `${file} references missing ${clean}`);
@@ -104,6 +110,7 @@ for (const file of assets) assert.equal(exists(file), true, `service worker cach
 for (const file of [
   'index.html', 'public.html', 'app.css', 'store.css', 'ui.js', 'api.js', 'views.js',
   'app.js', 'public.js', 'app-update.js', 'config.js', 'supabase.min.js',
+  'linkpage.js', 'linkpage.css', 'studio.js', 'studio.css', 'icons.js', 'qr.js', 'templates.js', 'preview.html',
   'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png'
 ]) {
   assert.equal(assets.includes(file), true, `service worker does not cache ${file}`);
@@ -120,7 +127,7 @@ for (const icon of manifest.icons) assert.equal(exists(icon.src), true, `manifes
 
 const release = JSON.parse(read('release.json'));
 const update = read('app-update.js');
-assert.equal(release.name, 'Rabiti 2.1');
+assert.equal(release.name, 'Rabiti 3.0');
 assert.match(release.date, /^\d{4}-\d{2}-\d{2}$/);
 assert.match(update, new RegExp(`const version = "${release.version.replace(/\./g, '\\.')}";`));
 assert.match(update, /RABITI_APP\?\.persist/);
@@ -171,6 +178,22 @@ assert.match(webhook, /HMAC/);
 assert.match(webhook, /transaction\.paid/);
 assert.match(webhook, /rabiti_confirm_payment/);
 assert.match(webhook, /p_event_id/);
+
+/* ---------------- v4: link page leads and stats (additive) ---------------- */
+const v4 = read('supabase/v4-links.sql');
+assert.match(v4, /^begin;$/m);
+assert.match(v4, /^commit;$/m);
+assert.match(v4, /create table if not exists public\.rabiti_leads/);
+assert.match(v4, /alter table public\.rabiti_leads enable row level security/);
+assert.match(v4, /grant select, delete on public\.rabiti_leads to authenticated/);
+assert.equal(/grant[^;]*insert[^;]*rabiti_leads/i.test(v4), false, 'visitors insert only through rabiti_lead()');
+assert.match(v4, /TOO_MANY_LEADS/);
+assert.match(v4, /create or replace function rabiti_private\.rabiti_link_stats/);
+assert.match(v4, /grant execute on function\s+rabiti_private\.rabiti_link_stats\(integer\),\s+public\.rabiti_link_stats\(integer\)\s+to authenticated;/);
+assert.equal(/rabiti_public_payload|rabiti_publish\(/.test(v4), false, 'v4 must not replace publishing');
+const lpSrc = read('linkpage.js');
+assert.match(lpSrc, /style\.textContent = /, 'custom CSS is set as text, never markup');
+assert.equal(/innerHTML\s*=\s*[^;]*customCss/.test(lpSrc), false);
 
 /* ---------------- receipt upload function ---------------- */
 const receipt = read('supabase/functions/rabiti-receipt/index.ts');

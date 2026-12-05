@@ -4,6 +4,7 @@ import {
   copyText, currencySymbol, initials, hostLabel
 } from './ui.js';
 import * as api from './api.js';
+import { mountLinkPage, platformHref, detectPlatform } from './linkpage.js';
 
 const cfg = window.RABITI_CONFIG || {};
 const RECEIPT_MAX_BYTES = 5 * 1024 * 1024;
@@ -14,7 +15,7 @@ const state = {
   preview: params.get('preview') === '1',
   payload: null,
   lang: 'ar',
-  page: params.get('order') ? 'order' : params.get('checkout') === '1' ? 'checkout' : 'home',
+  page: routeFromParams(params),
   orderNo: params.get('order') || '',
   orderToken: params.get('t') || '',
   order: null,
@@ -33,6 +34,10 @@ const state = {
   error: '',
   loading: true
 };
+
+function routeFromParams(p) {
+  return p.get('order') ? 'order' : p.get('checkout') === '1' ? 'checkout' : p.get('shop') === '1' ? 'shop' : 'home';
+}
 
 /* ---------- i18n ---------- */
 const STR = {
@@ -223,7 +228,12 @@ function isStoreLink(u) {
     return x.protocol === 'https:' && !!x.hostname && x.hostname.includes('.');
   } catch { return false; }
 }
-const storeLinks = () => (state.payload?.links || []).filter((l) => l && isStoreLink(l.u));
+const storeLinks = () => {
+  const legacy = (state.payload?.links || []).filter((l) => l && isStoreLink(l.u));
+  if (legacy.length) return legacy;
+  return (state.payload?.design?.socials || []).filter((x) => x && x.on !== 0 && x.u)
+    .map((x) => ({ id: x.id, t: '', u: platformHref(x.p, x.u), icon: '' })).filter((l) => isStoreLink(l.u));
+};
 const fmt = (iso) => state.lang === 'ar' ? fmtDate(iso, 'ar') : state.lang === 'fr' ? fmtDate(iso, 'fr') : fmtDate(iso, 'en');
 const fmtTime = (iso) => state.lang === 'ar' ? fmtDateTime(iso, 'ar') : state.lang === 'fr' ? fmtDateTime(iso, 'fr') : fmtDateTime(iso, 'en');
 const priceOf = (p) => priceToMinor(p.pr);
@@ -284,7 +294,7 @@ function applyTheme() {
 }
 function applySeo() {
   const p = state.payload; if (!p) return;
-  const title = p.seo?.title || `${p.profile?.name || 'متجر'} — ${t('store')}`;
+  const title = p.seo?.title || p.profile?.name || t('store');
   const desc = p.seo?.description || p.profile?.bio || t('store');
   document.title = title;
   const setMeta = (name, val, prop = false) => {
@@ -682,8 +692,9 @@ function go(page, { order, token, replace = false } = {}) {
   const u = new URL(location.href);
   u.searchParams.set('store', state.slug);
   if (state.preview) u.searchParams.set('preview', '1'); else u.searchParams.delete('preview');
-  u.searchParams.delete('checkout'); u.searchParams.delete('order'); u.searchParams.delete('t'); u.searchParams.delete('paid'); u.searchParams.delete('failed');
+  u.searchParams.delete('checkout'); u.searchParams.delete('order'); u.searchParams.delete('t'); u.searchParams.delete('paid'); u.searchParams.delete('failed'); u.searchParams.delete('shop');
   if (page === 'checkout') u.searchParams.set('checkout', '1');
+  if (page === 'shop') u.searchParams.set('shop', '1');
   if (page === 'order') { u.searchParams.set('order', order?.order_no || state.orderNo); u.searchParams.set('t', order?.token || state.orderToken); }
   history[replace ? 'replaceState' : 'pushState']({}, '', u);
   state.page = page;
@@ -699,8 +710,36 @@ function goOrder(order, replace = false) {
   renderRoute(true);
 }
 
+/* The profile page (link in bio) is the home; the product grid lives under ?shop=1. */
+function renderLinkHome() {
+  const el = root(); if (!el) return;
+  el.classList.remove('s-loading');
+  document.body.classList.add('lp-body');
+  const page = mountLinkPage(el, state.payload, {
+    mode: 'public', lang: state.lang, url: homeUrl(),
+    brandHref: new URL('index.html', location.href).href,
+    onTrack: (type, id, url) => {
+      if (state.preview) return;
+      api.track(state.slug, type === 'share' ? 'share' : 'link_click', id || '', String(url || '').slice(0, 300), state.visitor, document.referrer).catch(() => {});
+    },
+    onShop: () => go('shop'),
+    onProduct: (id) => openProduct(id),
+    onLang: (l) => setLang(l),
+    onLead: async (lead) => {
+      if (state.preview) return true;
+      try { return await api.submitLead(state.slug, lead); }
+      catch (e) { if (api.needsV4(e)) throw new Error('LEADS_NOT_READY'); throw e; }
+    }
+  });
+  document.documentElement.lang = page.lang;
+  document.documentElement.dir = page.lang === 'ar' ? 'rtl' : 'ltr';
+  refreshCartUI();
+}
+
 async function renderRoute(scroll = false) {
   applyTheme();
+  if (state.page === 'home') { renderLinkHome(); if (scroll) window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+  document.body.classList.remove('lp-body');
   const html = state.page === 'checkout' ? checkoutHTML() : state.page === 'order' ? await orderHTML() : homeHTML();
   setRoot(html);
   if (scroll) window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -860,7 +899,7 @@ document.addEventListener('submit', async (e) => {
 });
 window.addEventListener('popstate', () => {
   const p = new URLSearchParams(location.search);
-  state.page = p.get('order') ? 'order' : p.get('checkout') === '1' ? 'checkout' : 'home';
+  state.page = routeFromParams(p);
   state.orderNo = p.get('order') || ''; state.orderToken = p.get('t') || ''; state.order = null;
   renderRoute();
 });

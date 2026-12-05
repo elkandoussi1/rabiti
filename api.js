@@ -1,5 +1,6 @@
 /* Rabiti data layer: Supabase auth, store drafts, orders, payments. */
 import { slugify, uid, safeUrl } from './ui.js';
+import { defaultLp, normalizeLp, normalizeBlock, normalizeSocials, newBlock, detectPlatform } from './linkpage.js';
 
 const cfg = window.RABITI_CONFIG || {};
 export const configured = !!(cfg.supabaseUrl && cfg.supabasePublishableKey);
@@ -47,6 +48,8 @@ const ERRORS = {
   ORDER_CLOSED: 'هذا الطلب مغلق.',
   ORDER_PAID: 'لا يمكن إلغاء طلب مدفوع. استرجعه بدلًا من ذلك.',
   PAYMENT_MISMATCH: 'المبلغ أو العملة لا يطابقان الطلب.',
+  TOO_MANY_LEADS: 'رسائل كثيرة في وقت قصير. انتظر قليلًا ثم أعد المحاولة.',
+  INVALID_LEAD: 'أكمل الحقول المطلوبة.',
   '23505': 'هذه القيمة مستخدمة بالفعل.',
   '42501': 'ليست لديك صلاحية لهذا الإجراء.',
   'Failed to fetch': 'تعذّر الاتصال. تحقق من الإنترنت ثم أعد المحاولة.'
@@ -77,7 +80,9 @@ export const defaultDraft = () => ({
   design: {
     theme: 'sand', accent: '', bg: '', font: 'cairo', mode: 'auto', shape: 'round', fill: 'solid',
     social: 'buttons', divider: 'line', title: '', cols: 'auto', ratio: '1/1', fit: 'cover',
-    price: 1, desc: 1, font2: '', footerOn: 1, footer: '', hero: 'split', layout: 'grid', showSearch: 1
+    price: 1, desc: 1, font2: '', footerOn: 1, footer: '', hero: 'split', layout: 'grid', showSearch: 1,
+    /* link page (public): appearance, blocks and social icons */
+    lp: defaultLp(), blocks: [], socials: []
   },
   shop: { currency: 'MAD', whatsapp: '', telegram: '', email: '', phone: '', city: '', terms: '', deliveryNote: '' },
   seo: { title: '', description: '', image: '' },
@@ -86,7 +91,9 @@ export const defaultDraft = () => ({
   checkout: { mode: 'manual', note: '', youcanpay: { enabled: false, publicKey: '', sandbox: false } },
   pay: [],
   links: [],
-  products: []
+  products: [],
+  /* private: real URLs and codes of locked links (never published) */
+  vault: {}
 });
 
 const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
@@ -95,6 +102,7 @@ const arr = (v) => (Array.isArray(v) ? v : []);
 export function normalizeDraft(raw) {
   const d = defaultDraft();
   const j = obj(raw);
+  const hadBlocks = Array.isArray(obj(j.design).blocks);
   const out = {
     ...d, ...j,
     profile: { ...d.profile, ...obj(j.profile) },
@@ -106,9 +114,14 @@ export function normalizeDraft(raw) {
     checkout: { ...d.checkout, ...obj(j.checkout), youcanpay: { ...d.checkout.youcanpay, ...obj(obj(j.checkout).youcanpay) } },
     pay: arr(j.pay).map((m) => ({ id: m.id || uid('pay_'), t: m.t || '', d: m.d || '', u: m.u || '', kind: m.kind || 'manual', on: m.on === 0 || m.on === '0' ? 0 : 1 })),
     links: arr(j.links).map((l) => ({ id: l.id || uid('lnk_'), t: l.t || '', u: l.u || '', kind: l.kind || '', on: l.on === 0 || l.on === '0' ? 0 : 1, icon: l.icon || '' })),
-    products: arr(j.products).map((p) => normalizeProduct(p))
+    products: arr(j.products).map((p) => normalizeProduct(p)),
+    vault: Object.fromEntries(Object.entries(obj(j.vault)).map(([k, v]) => [k, { u: String(obj(v).u || ''), code: String(obj(v).code || '') }]))
   };
   if (!DESIGN_THEMES.some((t) => t.id === out.design.theme)) out.design.theme = 'sand';
+  out.design.lp = normalizeLp(out.design.lp);
+  out.design.socials = normalizeSocials(out.design.socials);
+  out.design.blocks = arr(out.design.blocks).map(normalizeBlock);
+  if (!hadBlocks) migrateLinks(out);
   if (!['ar', 'en', 'fr'].includes(out.lang)) out.lang = 'ar';
   return out;
 }
@@ -143,6 +156,23 @@ export function normalizeProduct(p) {
     deliveryNote: x.deliveryNote || '',
     stock: x.stock ?? ''
   };
+}
+/* v4 → v5: the old link list becomes link-page blocks (one time). Social
+ * platforms go to the icon row; everything else becomes a button. */
+const SOCIAL_KINDS = ['instagram', 'facebook', 'tiktok', 'youtube', 'x', 'snapchat', 'threads', 'telegram', 'whatsapp', 'linkedin', 'pinterest', 'github'];
+function migrateLinks(out) {
+  const blocks = [];
+  const socials = [];
+  for (const l of out.links) {
+    const p = detectPlatform(l.u);
+    if (SOCIAL_KINDS.includes(p) && !socials.some((s) => s.p === p)) socials.push({ id: uid('soc_'), p, u: l.u, on: l.on });
+    blocks.push(normalizeBlock({ id: l.id || uid('blk_'), type: 'link', t: l.t, u: l.u, on: l.on }));
+  }
+  if (out.products.some((p) => p.on)) blocks.push(newBlock('products', { t: '', limit: 4 }));
+  out.design.blocks = blocks;
+  if (!out.design.socials.length) out.design.socials = socials;
+  if (out.links.length || blocks.length) Object.defineProperty(out, '__migrated', { value: true, enumerable: false });
+  out.links = [];
 }
 export const newProduct = (mode = 'paid') => normalizeProduct({ id: uid('prd_'), t: '', d: '', pr: '', mode, on: 1, src: mode === 'paid' ? { type: 'url', url: '', data: '', fn: '' } : null });
 export const newLink = () => ({ id: uid('lnk_'), t: '', u: '', kind: 'website', on: 1, icon: '' });
@@ -297,6 +327,40 @@ export async function setYoucanpay(publicKey, privateKey, sandbox, enabled) {
 export async function clearYoucanpay() {
   initClient();
   const { error } = await client.rpc('rabiti_clear_youcanpay');
+  if (error) throw error;
+}
+
+/* ---------- link page: leads and click stats (supabase/v4-links.sql) ---------- */
+const missingFn = (e) => /PGRST202|PGRST205|42883|42P01|does not exist|could not find the (function|table)|schema cache/i.test(`${e?.code || ''} ${e?.message || ''}`);
+export const needsV4 = (e) => missingFn(e);
+export async function linkStats(days = 30) {
+  initClient();
+  const { data, error } = await client.rpc('rabiti_link_stats', { p_days: days });
+  if (error) throw error;
+  return data;
+}
+export async function submitLead(slug, lead) {
+  initClient();
+  const { error } = await client.rpc('rabiti_lead', {
+    p_slug: slug, p_kind: lead.kind, p_block: lead.block || '', p_name: lead.name || '',
+    p_email: lead.email || '', p_phone: lead.phone || '', p_message: lead.message || ''
+  });
+  if (error) throw error;
+  return true;
+}
+export async function listLeads({ kind = '', search = '', limit = 500 } = {}) {
+  initClient();
+  let q = client.from('rabiti_leads').select('*', { count: 'exact' });
+  if (kind) q = q.eq('kind', kind);
+  const s = safeSearch(search);
+  if (s) q = q.or(`name.ilike.%${s}%,email.ilike.%${s}%,message.ilike.%${s}%`);
+  const { data, error, count } = await q.order('created_at', { ascending: false }).limit(limit);
+  if (error) throw error;
+  return { rows: data || [], count: count || 0 };
+}
+export async function deleteLead(id) {
+  initClient();
+  const { error } = await client.from('rabiti_leads').delete().eq('id', id);
   if (error) throw error;
 }
 
