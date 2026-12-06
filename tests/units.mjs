@@ -185,6 +185,25 @@ assert.equal(api.DESIGN_THEMES.some((theme) => theme.id === 'sand'), true);
 
 /* ---------------- store URLs ---------------- */
 assert.equal(api.storeUrl('teacher'), 'https://example.com/rabiti/public.html?store=teacher');
+/* short links: on by guess only for https hosts other than github.io / localhost */
+assert.equal(api.shortLinks(), false, 'the test location has no hostname rewrite support');
+{
+  const keep = globalThis.location;
+  globalThis.location = { href: 'https://rabiti.netlify.app/index.html', search: '' };
+  assert.equal(api.shortLinks(), true);
+  assert.equal(api.storeUrl('teacher'), 'https://rabiti.netlify.app/teacher');
+  assert.equal(api.storeUrl('Bad Slug'), 'https://rabiti.netlify.app/public.html?store=Bad+Slug', 'invalid slugs keep the long form');
+  globalThis.location = { href: 'https://elkandoussi1.github.io/rabiti/index.html', search: '' };
+  assert.equal(api.shortLinks(), false);
+  assert.equal(api.storeUrl('teacher'), 'https://elkandoussi1.github.io/rabiti/public.html?store=teacher');
+  globalThis.location = { href: 'http://localhost:8080/index.html', search: '' };
+  assert.equal(api.shortLinks(), false);
+  const cfg = globalThis.window?.RABITI_CONFIG || globalThis.RABITI_CONFIG;
+  cfg.shortLinks = true;
+  assert.equal(api.storeUrl('teacher'), 'http://localhost:8080/teacher', 'RABITI_CONFIG.shortLinks forces short links');
+  delete cfg.shortLinks;
+  globalThis.location = keep;
+}
 assert.equal(
   api.checkoutUrl('teacher', 'RB-ABC', 'a'.repeat(64)),
   `https://example.com/rabiti/public.html?store=teacher&order=RB-ABC&t=${'a'.repeat(64)}`

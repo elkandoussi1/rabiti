@@ -100,7 +100,11 @@ order by 1;
   `https://elkandoussi1.github.io/rabiti/index.html`
 - **Redirect URLs**، أضف:
   - `https://elkandoussi1.github.io/rabiti/index.html`
+  - `https://<اسم-الموقع>.netlify.app/index.html` إذا نشرت على Netlify.
   - `http://localhost:8080/index.html` للتجربة المحلية.
+
+إذا صارت نسخة Netlify هي الأساسية، اجعل **Site URL** رابطها
+`https://<اسم-الموقع>.netlify.app/index.html`.
 
 إذا أضفت نطاقًا خاصًا لاحقًا، أضف رابطه بنفس الصيغة. التطبيق يستخدم
 `new URL('index.html', location.href).href`، لذلك يجب أن يطابق الرابط
@@ -567,3 +571,21 @@ console.log(res.status, await res.text());
 - YouCan Pay: <https://docs.youcan.shop/youcan-pay/introduction>
 - YouCan Pay Sandbox: <https://docs.youcan.shop/youcan-pay/yp-js/sandbox>
 - YouCan Pay Webhooks: <https://docs.youcan.shop/youcan-pay/webhooks>
+
+## النشر على Netlify (رابط قصير)
+
+الملف `netlify.toml` جاهز، فلا تحتاج أي إعداد بناء يدوي.
+
+1. في Netlify: **Add new project → Import an existing project → GitHub**، واختر
+   `elkandoussi1/rabiti` والفرع `main`. اترك إعدادات البناء كما يقرؤها من
+   `netlify.toml`.
+2. من **Project configuration → Change project name** اختر اسمًا قصيرًا، فيصير
+   الرابط `https://<الاسم>.netlify.app`.
+3. أضف `https://<الاسم>.netlify.app/index.html` إلى **Redirect URLs** في Supabase
+   (القسم 1.3)، وإلا فتحت رسائل التأكيد واسترجاع كلمة المرور نسخة GitHub Pages.
+4. رابط صفحتك العام يصير `https://<الاسم>.netlify.app/<رابطك>`.
+
+كل دمج في `main` ينشر النسختين معًا. في خطة Netlify المجانية يستهلك كل نشر
+جزءًا من الرصيد الشهري، فاجمع التعديلات في دمج واحد بدل دمجات صغيرة كثيرة.
+لاستعمال نطاقك الخاص (مثل `link.example.com`) أضفه من **Domain management**
+ثم أضفه أيضًا إلى Redirect URLs في Supabase.

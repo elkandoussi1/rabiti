@@ -4,14 +4,23 @@ import {
   copyText, currencySymbol, initials, hostLabel
 } from './ui.js';
 import * as api from './api.js';
+import { SLUG_RE } from './api.js';
 import { mountLinkPage, platformHref, detectPlatform } from './linkpage.js';
 
 const cfg = window.RABITI_CONFIG || {};
 const RECEIPT_MAX_BYTES = 5 * 1024 * 1024;
 const RECEIPT_TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/heic', 'application/pdf'];
 const params = new URLSearchParams(location.search);
+/* Short links: https://host/slug is served by public.html (netlify.toml rewrite).
+   The slug then lives in the path and the URL never needs ?store=. */
+function pathSlug() {
+  let seg = location.pathname.replace(/\/+$/, '').split('/').pop() || '';
+  try { seg = decodeURIComponent(seg).toLowerCase(); } catch { return ''; }
+  return SLUG_RE.test(seg) ? seg : '';
+}
+const PATH_SLUG = params.get('store') ? '' : pathSlug();
 const state = {
-  slug: params.get('store') || '',
+  slug: params.get('store') || PATH_SLUG,
   preview: params.get('preview') === '1',
   payload: null,
   lang: 'ar',
@@ -674,14 +683,14 @@ function loadScript(src) {
 
 /* ---------- navigation ---------- */
 function homeUrl() {
-  const u = new URL('public.html', location.href);
-  u.searchParams.set('store', state.slug);
+  const u = PATH_SLUG ? new URL('/' + PATH_SLUG, location.origin) : new URL('public.html', location.href);
+  if (!PATH_SLUG) u.searchParams.set('store', state.slug);
   if (state.preview) u.searchParams.set('preview', '1');
   return u.href;
 }
 function orderUrl(order, extra = {}) {
   const u = new URL(location.href);
-  u.searchParams.set('store', state.slug);
+  if (!PATH_SLUG) u.searchParams.set('store', state.slug);
   u.searchParams.set('order', order.order_no);
   u.searchParams.set('t', order.token);
   u.searchParams.delete('checkout'); u.searchParams.delete('paid'); u.searchParams.delete('failed');
@@ -690,7 +699,7 @@ function orderUrl(order, extra = {}) {
 }
 function go(page, { order, token, replace = false } = {}) {
   const u = new URL(location.href);
-  u.searchParams.set('store', state.slug);
+  if (!PATH_SLUG) u.searchParams.set('store', state.slug);
   if (state.preview) u.searchParams.set('preview', '1'); else u.searchParams.delete('preview');
   u.searchParams.delete('checkout'); u.searchParams.delete('order'); u.searchParams.delete('t'); u.searchParams.delete('paid'); u.searchParams.delete('failed'); u.searchParams.delete('shop');
   if (page === 'checkout') u.searchParams.set('checkout', '1');
@@ -716,7 +725,7 @@ function renderLinkHome() {
   el.classList.remove('s-loading');
   document.body.classList.add('lp-body');
   const page = mountLinkPage(el, state.payload, {
-    mode: 'public', lang: state.lang, url: homeUrl(),
+    mode: 'public', lang: state.lang, url: state.preview ? homeUrl() : api.storeUrl(state.slug),
     brandHref: new URL('index.html', location.href).href,
     onTrack: (type, id, url) => {
       if (state.preview) return;

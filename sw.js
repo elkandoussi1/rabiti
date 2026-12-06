@@ -1,5 +1,5 @@
 /* Rabiti service worker: app shell offline, fresh files when online. */
-const CACHE = "rabiti-v15-v2";
+const CACHE = "rabiti-v16-v2";
 const ASSETS = [
   "./index.html",
   "./public.html",
@@ -73,6 +73,12 @@ self.addEventListener("fetch", (event) => {
     const index = new URL("index.html", self.registration.scope).pathname;
     const store = new URL("public.html", self.registration.scope).pathname;
     const preview = new URL("preview.html", self.registration.scope).pathname;
+    // Short public links (/slug) are rewritten to public.html by netlify.toml;
+    // offline they fall back to the cached public page.
+    if (path.startsWith(root) && /^[a-z0-9][a-z0-9-]{2,39}\/?$/.test(path.slice(root.length))) {
+      event.respondWith(networkFirst(request, "./public.html"));
+      return;
+    }
     if (![root, index, store, preview].includes(path)) return;
     event.respondWith(networkFirst(request, path === store ? "./public.html" : path === preview ? "./preview.html" : "./index.html"));
     return;
