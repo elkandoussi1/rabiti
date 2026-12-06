@@ -97,14 +97,11 @@ order by 1;
 من **Authentication → URL Configuration**:
 
 - **Site URL**:
-  `https://elkandoussi1.github.io/rabiti/index.html`
+  `https://elkandoussi.pages.dev` (العنوان الرئيسي على Cloudflare Pages)
 - **Redirect URLs**، أضف:
   - `https://elkandoussi1.github.io/rabiti/index.html`
-  - `https://<اسم-المشروع>.pages.dev/**` لنسخة Cloudflare Pages.
+  - `https://elkandoussi.pages.dev/**` لنسخة Cloudflare Pages.
   - `http://localhost:8080/index.html` للتجربة المحلية.
-
-إذا صارت نسخة Cloudflare Pages هي الأساسية، اجعل **Site URL** رابطها
-`https://<اسم-المشروع>.pages.dev/index.html`.
 
 إذا أضفت نطاقًا خاصًا لاحقًا، أضف رابطه بنفس الصيغة. التطبيق يستخدم
 `new URL('index.html', location.href).href`، لذلك يجب أن يطابق الرابط
