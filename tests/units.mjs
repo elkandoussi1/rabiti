@@ -183,16 +183,59 @@ assert.equal(views.VIEW_META.orders.title, 'الطلبات');
 assert.equal(api.DESIGN_THEMES.length, 7);
 assert.equal(api.DESIGN_THEMES.some((theme) => theme.id === 'sand'), true);
 
+/* ---------------- Cloudflare Pages short-link function ---------------- */
+{
+  const fn = await import('../functions/[slug].js');
+  const served = [];
+  const env = { ASSETS: { fetch: async (req) => { served.push(new URL(req.url).pathname); return new Response('<html>public</html>', { status: 200, headers: { 'content-type': 'text/html' } }); } } };
+  const nextRes = new Response('next', { status: 200 });
+  const call = (url, slug, method = 'GET') => fn.onRequest({ request: new Request(url, { method }), params: { slug }, env, next: async () => nextRes });
+  let r = await call('https://rabiti.pages.dev/ahmed', 'ahmed');
+  assert.equal(r.status, 200); assert.equal(await r.text(), '<html>public</html>'); assert.deepEqual(served, ['/public']);
+  r = await call('https://rabiti.pages.dev/ahmed/?x=1', 'ahmed');
+  assert.equal(r.status, 301); assert.equal(r.headers.get('location'), 'https://rabiti.pages.dev/ahmed?x=1', 'trailing slash is dropped, query kept');
+  r = await call('https://rabiti.pages.dev/Ahmed', 'Ahmed');
+  assert.equal(r.status, 301); assert.equal(r.headers.get('location'), 'https://rabiti.pages.dev/ahmed');
+  for (const [u, sl] of [['https://rabiti.pages.dev/app.js', 'app.js'], ['https://rabiti.pages.dev/preview', 'preview'], ['https://rabiti.pages.dev/public', 'public'], ['https://rabiti.pages.dev/ab', 'ab']]) {
+    assert.equal(await call(u, sl), nextRes, `${sl} must pass through`);
+  }
+  assert.equal(await call('https://rabiti.pages.dev/ahmed', 'ahmed', 'POST'), nextRes);
+}
+
+/* ---------------- forwarding from old addresses (config.js) ---------------- */
+{
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('../config.js', import.meta.url), 'utf8');
+  const run = (href, primary = 'https://rabiti.pages.dev') => {
+    const u = new URL(href); let to = null;
+    const win = {};
+    const loc = { origin: u.origin, hostname: u.hostname, pathname: u.pathname, search: u.search, hash: u.hash, replace: (x) => { to = x; } };
+    new Function('window', 'location', 'URLSearchParams', src.replace("primaryOrigin: ''", `primaryOrigin: '${primary}'`))(win, loc, URLSearchParams);
+    return to;
+  };
+  assert.equal(run('https://elkandoussi1.github.io/rabiti/public.html?store=ahmed'), 'https://rabiti.pages.dev/ahmed');
+  assert.equal(run('https://elkandoussi1.github.io/rabiti/public.html?store=ahmed&shop=1'), 'https://rabiti.pages.dev/ahmed?shop=1');
+  assert.equal(run('https://elkandoussi1.github.io/rabiti/public.html?store=ahmed&order=RB-1&t=abc'), 'https://rabiti.pages.dev/ahmed?order=RB-1&t=abc');
+  assert.equal(run('https://elkandoussi1.github.io/rabiti/'), 'https://rabiti.pages.dev/');
+  assert.equal(run('https://elkandoussi1.github.io/rabiti/index.html#/editor'), 'https://rabiti.pages.dev/#/editor');
+  assert.equal(run('https://elkandoussi1.github.io/rabiti/public.html?store=ahmed&preview=1'), 'https://rabiti.pages.dev/public.html?store=ahmed&preview=1');
+  assert.equal(run('https://rabiti.netlify.app/ahmed'), 'https://rabiti.pages.dev/ahmed');
+  assert.equal(run('https://rabiti.pages.dev/ahmed'), null, 'the main site never forwards');
+  assert.equal(run('http://localhost:8080/index.html'), null, 'local copies never forward');
+  assert.equal(run('https://elkandoussi1.github.io/rabiti/', ''), null, 'empty primaryOrigin turns forwarding off');
+  assert.match(src, /primaryOrigin: '[^']*'/);
+}
+
 /* ---------------- store URLs ---------------- */
 assert.equal(api.storeUrl('teacher'), 'https://example.com/rabiti/public.html?store=teacher');
 /* short links: on by guess only for https hosts other than github.io / localhost */
 assert.equal(api.shortLinks(), false, 'the test location has no hostname rewrite support');
 {
   const keep = globalThis.location;
-  globalThis.location = { href: 'https://rabiti.netlify.app/index.html', search: '' };
+  globalThis.location = { href: 'https://rabiti.pages.dev/index.html', search: '' };
   assert.equal(api.shortLinks(), true);
-  assert.equal(api.storeUrl('teacher'), 'https://rabiti.netlify.app/teacher');
-  assert.equal(api.storeUrl('Bad Slug'), 'https://rabiti.netlify.app/public.html?store=Bad+Slug', 'invalid slugs keep the long form');
+  assert.equal(api.storeUrl('teacher'), 'https://rabiti.pages.dev/teacher');
+  assert.equal(api.storeUrl('Bad Slug'), 'https://rabiti.pages.dev/public.html?store=Bad+Slug', 'invalid slugs keep the long form');
   globalThis.location = { href: 'https://elkandoussi1.github.io/rabiti/index.html', search: '' };
   assert.equal(api.shortLinks(), false);
   assert.equal(api.storeUrl('teacher'), 'https://elkandoussi1.github.io/rabiti/public.html?store=teacher');

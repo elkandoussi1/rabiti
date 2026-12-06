@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "build": "node scripts/build-site.mjs",
     "test": "node tests/schema.cjs && node tests/units.mjs && node tests/static.cjs && node tests/functions.cjs",
     "test:schema": "node tests/schema.cjs",
     "test:units": "node tests/units.mjs",
