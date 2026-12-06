@@ -210,7 +210,7 @@ assert.equal(api.DESIGN_THEMES.some((theme) => theme.id === 'sand'), true);
     const u = new URL(href); let to = null;
     const win = {};
     const loc = { origin: u.origin, hostname: u.hostname, pathname: u.pathname, search: u.search, hash: u.hash, replace: (x) => { to = x; } };
-    new Function('window', 'location', 'URLSearchParams', src.replace("primaryOrigin: ''", `primaryOrigin: '${primary}'`))(win, loc, URLSearchParams);
+    new Function('window', 'location', 'URLSearchParams', src.replace(/primaryOrigin: '[^']*'/, `primaryOrigin: '${primary}'`))(win, loc, URLSearchParams);
     return to;
   };
   assert.equal(run('https://elkandoussi1.github.io/rabiti/public.html?store=ahmed'), 'https://rabiti.pages.dev/ahmed');
@@ -223,7 +223,7 @@ assert.equal(api.DESIGN_THEMES.some((theme) => theme.id === 'sand'), true);
   assert.equal(run('https://rabiti.pages.dev/ahmed'), null, 'the main site never forwards');
   assert.equal(run('http://localhost:8080/index.html'), null, 'local copies never forward');
   assert.equal(run('https://elkandoussi1.github.io/rabiti/', ''), null, 'empty primaryOrigin turns forwarding off');
-  assert.match(src, /primaryOrigin: '[^']*'/);
+  assert.match(src, /primaryOrigin: 'https:\/\/elkandoussi\.pages\.dev'/, 'the live config forwards to Cloudflare Pages');
 }
 
 /* ---------------- store URLs ---------------- */

@@ -2,7 +2,7 @@
 
 <h1 align="center">رابطي · Rabiti</h1>
 <p align="center">صفحة روابط بتصميمك، متجر منتجات رقمية، ولوحة تحكم واحدة.</p>
-<p align="center"><a href="https://elkandoussi1.github.io/rabiti/">افتح التطبيق</a> · <a href="SETUP-AR.md">دليل الإعداد</a> · <a href="AUTOMATIC-PAYMENTS.md">دليل المدفوعات</a> · <a href="CHANGELOG.md">التحديثات</a></p>
+<p align="center"><a href="https://elkandoussi.pages.dev/">افتح التطبيق</a> · <a href="SETUP-AR.md">دليل الإعداد</a> · <a href="AUTOMATIC-PAYMENTS.md">دليل المدفوعات</a> · <a href="CHANGELOG.md">التحديثات</a></p>
 <p align="center"><a href="https://github.com/elkandoussi1/rabiti/actions/workflows/ci.yml"><img src="https://github.com/elkandoussi1/rabiti/actions/workflows/ci.yml/badge.svg" alt="Rabiti checks"></a></p>
 
 ## ما هو رابطي؟

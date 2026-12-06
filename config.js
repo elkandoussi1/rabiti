@@ -4,7 +4,7 @@ window.RABITI_CONFIG = {
   supabasePublishableKey: 'sb_publishable_LicmHlt8bZ0Gp6o1xCND8w_G66vps4F',
   // The main address of the app. Old copies (GitHub Pages, Netlify) send their
   // visitors here, keeping the page they asked for. Empty turns forwarding off.
-  primaryOrigin: ''
+  primaryOrigin: 'https://elkandoussi.pages.dev'
 };
 
 // Forward visitors from old addresses to primaryOrigin:
