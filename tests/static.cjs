@@ -25,7 +25,7 @@ const required = [
   'index.html', 'public.html', 'preview.html', 'app.js', 'views.js', 'api.js', 'ui.js', 'public.js',
   'linkpage.js', 'linkpage.css', 'studio.js', 'studio.css', 'icons.js', 'qr.js', 'templates.js',
   'app.css', 'store.css', 'sw.js', 'app-update.js', 'manifest.webmanifest', 'release.json',
-  'config.js', 'supabase.min.js', 'netlify.toml', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png',
+  'config.js', 'supabase.min.js', '_headers', 'scripts/build-site.mjs', 'functions/[slug].js', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png',
   'supabase/schema.sql', 'supabase/v2.sql', 'supabase/v3-receipts.sql', 'supabase/v4-links.sql',
   'supabase/functions/youcanpay-tokenize/index.ts',
   'supabase/functions/youcanpay-webhook/index.ts',
@@ -134,27 +134,41 @@ assert.match(update, /RABITI_APP\?\.persist/);
 assert.match(update, /\.overlay/);
 assert.match(update, /release\.json/);
 
-/* ---------------- Netlify hosting and short links ---------------- */
-const netlify = read('netlify.toml');
-assert.match(netlify, /publish = "_site"/);
-assert.match(netlify, /from = "\/:slug"\s+to = "\/public\.html"\s+status = 200/);
-assert.match(netlify, /from = "\/:slug\/\*"\s+to = "\/:splat"\s+status = 200/);
+/* ---------------- Cloudflare Pages build and short links ---------------- */
+assert.equal(exists('netlify.toml'), false, 'the site moved to Cloudflare Pages');
+assert.equal(JSON.parse(read('package.json')).scripts.build, 'node scripts/build-site.mjs');
 {
-  // every file the service worker caches must be copied into _site by the build command
-  const cmd = netlify.match(/command = "([^"]+)"/)[1];
-  const globs = cmd.split('cp -R ')[1].split(' _site/')[0].split(/\s+/);
-  const covered = (f) => globs.some((g) => g === f || g === f.split('/')[0] || (g.startsWith('*.') && !f.includes('/') && f.endsWith(g.slice(1))));
+  const { execFileSync } = require('node:child_process');
+  const os = require('node:os');
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'rabiti-site-'));
+  execFileSync(process.execPath, [path.join(root, 'scripts/build-site.mjs'), out], { stdio: 'pipe' });
+  const built = (f) => fs.existsSync(path.join(out, f));
+  // every file the service worker caches ships, and nothing private does
   const swAssets = [...read('sw.js').matchAll(/"\.\/([^"]+)"/g)].map((m) => m[1]);
-  for (const f of swAssets) assert.equal(covered(f), true, `netlify build does not copy ${f}`);
+  for (const f of swAssets) assert.equal(built(f), true, `build does not ship ${f}`);
+  for (const f of ['tests', 'supabase', 'scripts', 'functions', 'package.json', 'README.md', 'node_modules']) assert.equal(built(f), false, `build must not ship ${f}`);
+  assert.equal(built('_headers'), true);
+  const routes = JSON.parse(fs.readFileSync(path.join(out, '_routes.json'), 'utf8'));
+  assert.deepEqual(routes.include, ['/*']);
+  assert.equal(routes.include.length + routes.exclude.length <= 100, true, '_routes.json rule limit');
+  const skipsFunction = (f) => routes.exclude.includes('/' + f) || (f.includes('/') && routes.exclude.includes('/' + f.split('/')[0] + '/*'));
+  for (const f of swAssets) assert.equal(skipsFunction(f), true, `${f} would run the Function`);
+  for (const p of ['/', '/public', '/preview', '/index', '/assets/*']) assert.equal(routes.exclude.includes(p), true, `${p} must skip the Function`);
+  fs.rmSync(out, { recursive: true, force: true });
 }
+assert.match(read('_headers'), /\/sw\.js\s+Cache-Control: no-cache/);
+assert.match(read('_headers'), /\/release\.json\s+Cache-Control: no-cache/);
 assert.match(read('public.js'), /PATH_SLUG/);
-assert.match(read('sw.js'), /\/\^\[a-z0-9\]\[a-z0-9-\]\{2,39\}\\\/\?\$\//);
+assert.match(read('sw.js'), /\/\^\[a-z0-9\]\[a-z0-9-\]\{2,39\}\$\/\.test\(rel\)/);
+assert.match(read('sw.js'), /response\.redirected/);
 assert.match(read('.gitignore'), /^_site\/$/m);
 
 /* ---------------- public configuration and payment flow ---------------- */
 const config = read('config.js');
 assert.match(config, /window\.RABITI_CONFIG/);
 assert.equal(/sb_secret_|SUPABASE_SERVICE_ROLE_KEY|pri_live_|pri_sandbox_/.test(config), false);
+assert.match(config, /primaryOrigin: '(https:\/\/[a-z0-9.-]+)?'/);
+assert.match(config, /\\\.github\\\.io\|\\\.netlify\\\.app/);
 
 const storefront = read('public.js');
 assert.match(storefront, /youcanpay-tokenize/);
