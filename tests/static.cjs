@@ -25,7 +25,7 @@ const required = [
   'index.html', 'public.html', 'preview.html', 'app.js', 'views.js', 'api.js', 'ui.js', 'public.js',
   'linkpage.js', 'linkpage.css', 'studio.js', 'studio.css', 'icons.js', 'qr.js', 'templates.js',
   'app.css', 'store.css', 'sw.js', 'app-update.js', 'manifest.webmanifest', 'release.json',
-  'config.js', 'supabase.min.js', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png',
+  'config.js', 'supabase.min.js', 'netlify.toml', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png',
   'supabase/schema.sql', 'supabase/v2.sql', 'supabase/v3-receipts.sql', 'supabase/v4-links.sql',
   'supabase/functions/youcanpay-tokenize/index.ts',
   'supabase/functions/youcanpay-webhook/index.ts',
@@ -133,6 +133,23 @@ assert.match(update, new RegExp(`const version = "${release.version.replace(/\./
 assert.match(update, /RABITI_APP\?\.persist/);
 assert.match(update, /\.overlay/);
 assert.match(update, /release\.json/);
+
+/* ---------------- Netlify hosting and short links ---------------- */
+const netlify = read('netlify.toml');
+assert.match(netlify, /publish = "_site"/);
+assert.match(netlify, /from = "\/:slug"\s+to = "\/public\.html"\s+status = 200/);
+assert.match(netlify, /from = "\/:slug\/\*"\s+to = "\/:splat"\s+status = 200/);
+{
+  // every file the service worker caches must be copied into _site by the build command
+  const cmd = netlify.match(/command = "([^"]+)"/)[1];
+  const globs = cmd.split('cp -R ')[1].split(' _site/')[0].split(/\s+/);
+  const covered = (f) => globs.some((g) => g === f || g === f.split('/')[0] || (g.startsWith('*.') && !f.includes('/') && f.endsWith(g.slice(1))));
+  const swAssets = [...read('sw.js').matchAll(/"\.\/([^"]+)"/g)].map((m) => m[1]);
+  for (const f of swAssets) assert.equal(covered(f), true, `netlify build does not copy ${f}`);
+}
+assert.match(read('public.js'), /PATH_SLUG/);
+assert.match(read('sw.js'), /\/\^\[a-z0-9\]\[a-z0-9-\]\{2,39\}\\\/\?\$\//);
+assert.match(read('.gitignore'), /^_site\/$/m);
 
 /* ---------------- public configuration and payment flow ---------------- */
 const config = read('config.js');

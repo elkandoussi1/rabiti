@@ -1,0 +1,44 @@
+# Netlify hosting for Rabiti. The site is static: no build, only a copy of the
+# files the browser needs into _site (tests, SQL and docs stay out).
+"$schema" = "https://open-api.netlify.com/netlify.schema.json"
+
+[build]
+  publish = "_site"
+  command = "rm -rf _site && mkdir _site && cp -R *.html *.js *.css *.png *.webmanifest release.json assets _site/"
+
+[build.environment]
+  # package.json only lists test tools; skip installing them on Netlify.
+  NPM_FLAGS = "--omit=dev"
+  NODE_VERSION = "22"
+
+# Short public links: https://<site>/<slug> shows that page.
+# Rewrites only apply when no real file matches, so index.html, sw.js and the
+# other assets are served as usual.
+[[redirects]]
+  from = "/:slug"
+  to = "/public.html"
+  status = 200
+
+# Relative asset paths requested under /<slug>/ resolve to the site root.
+[[redirects]]
+  from = "/:slug/*"
+  to = "/:splat"
+  status = 200
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+
+# The service worker and the release file must never be served stale, or
+# phones keep an old version of the app.
+[[headers]]
+  for = "/sw.js"
+  [headers.values]
+    Cache-Control = "no-cache"
+
+[[headers]]
+  for = "/release.json"
+  [headers.values]
+    Cache-Control = "no-cache"

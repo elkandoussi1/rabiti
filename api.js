@@ -178,7 +178,21 @@ export const newProduct = (mode = 'paid') => normalizeProduct({ id: uid('prd_'),
 export const newLink = () => ({ id: uid('lnk_'), t: '', u: '', kind: 'website', on: 1, icon: '' });
 export const newPayMethod = () => ({ id: uid('pay_'), t: 'تحويل بنكي', d: '', u: '', kind: 'bank', on: 1 });
 
+/* Short public links (https://host/slug) need a host that serves public.html for
+   unknown paths, which netlify.toml sets up. GitHub Pages and local static servers
+   cannot, and neither can a copy served from a sub-folder, so those keep
+   public.html?store=slug. RABITI_CONFIG.shortLinks overrides the guess. */
+export const SLUG_RE = /^[a-z0-9][a-z0-9-]{2,39}$/;
+export function shortLinks() {
+  const c = (typeof window !== 'undefined' && window.RABITI_CONFIG) || globalThis.RABITI_CONFIG || {};
+  if (typeof c.shortLinks === 'boolean') return c.shortLinks;
+  let u;
+  try { u = new URL(location.href); } catch { return false; }
+  if (u.protocol !== 'https:' || new URL('./', u).pathname !== '/') return false; // the rewrite lives at the site root
+  return !/(^|\.)github\.io$/i.test(u.hostname) && !/^(localhost|127\.0\.0\.1|\[::1\])$/.test(u.hostname);
+}
 export const storeUrl = (slug) => {
+  if (shortLinks() && SLUG_RE.test(String(slug || ''))) return `${new URL(location.href).origin}/${slug}`;
   const u = new URL('public.html', location.href);
   u.searchParams.set('store', slug);
   return u.href;
